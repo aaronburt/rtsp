@@ -1,7 +1,6 @@
 package uk.co.aaronburt.rtsp.ui.cameras
 
 import android.content.Context
-import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,15 +13,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -33,8 +28,10 @@ import uk.co.aaronburt.rtsp.player.Media3Engine
 import uk.co.aaronburt.rtsp.player.PlayerEngine
 import uk.co.aaronburt.rtsp.player.ReconnectPolicy
 import uk.co.aaronburt.rtsp.player.StreamQuality
-import uk.co.aaronburt.rtsp.player.StreamState
+import uk.co.aaronburt.rtsp.player.awaitFirstFrame
 import uk.co.aaronburt.rtsp.player.toStreamConfig
+import uk.co.aaronburt.rtsp.snapshot.PREVIEW_MAX_DIMENSION
+import uk.co.aaronburt.rtsp.snapshot.encodePreviewJpeg
 import uk.co.aaronburt.rtsp.snapshot.SurfaceCapture
 import uk.co.aaronburt.rtsp.ui.PlayerSurface
 import uk.co.aaronburt.rtsp.ui.components.LocalSnapshotStore
@@ -85,26 +82,16 @@ internal fun CameraPreviewRefresh(
                         controller.setMuted(true)
                         controller.start(config, StreamQuality.Sub)
                         withTimeoutOrNull(20_000) {
-                            connected = combine(controller.state, controller.videoFrameAvailable) { state, frame ->
-                                when {
-                                    state is StreamState.Failed -> false
-                                    state == StreamState.Playing && frame -> true
-                                    else -> null
-                                }
-                            }.filterNotNull().first()
+                            connected = controller.awaitFirstFrame()
                             if (!connected) return@withTimeoutOrNull
                             val generation = controller.captureGeneration
-                            val bitmap = capture.captureFrame(controller.frameSize.value, maxDimension = 640)
+                            val bitmap = capture.captureFrame(controller.frameSize.value, maxDimension = PREVIEW_MAX_DIMENSION)
                                 ?: return@withTimeoutOrNull
                             val jpeg = try {
                                 if (generation != controller.captureGeneration || !controller.videoFrameAvailable.value) {
                                     return@withTimeoutOrNull
                                 }
-                                withContext(Dispatchers.Default) {
-                                    ByteArrayOutputStream().use { output ->
-                                        if (bitmap.compress(Bitmap.CompressFormat.JPEG, 70, output)) output.toByteArray() else null
-                                    }
-                                }
+                                bitmap.encodePreviewJpeg()
                             } finally {
                                 bitmap.recycle()
                             }

@@ -6,6 +6,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import androidx.glance.appwidget.updateAll
 import uk.co.aaronburt.rtsp.data.AppContainer
 import uk.co.aaronburt.rtsp.data.PersistentCameraRepository
 import uk.co.aaronburt.rtsp.data.MonitoredCameraRepository
@@ -17,6 +18,10 @@ import uk.co.aaronburt.rtsp.storage.createSavedCameraRepository
 import uk.co.aaronburt.rtsp.ui.settings.SharedDisplayPreferences
 import uk.co.aaronburt.rtsp.ui.settings.SharedStreamDefaultsPreferences
 import uk.co.aaronburt.rtsp.update.Updater
+import uk.co.aaronburt.rtsp.widget.RtspWidget
+import uk.co.aaronburt.rtsp.widget.WidgetScheduler
+import uk.co.aaronburt.rtsp.widget.WidgetUpdateObserver
+import uk.co.aaronburt.rtsp.widget.widgetSignatures
 
 class RtspApplication : Application() {
     lateinit var container: AppContainer
@@ -46,5 +51,16 @@ class RtspApplication : Application() {
             streamDefaults = SharedStreamDefaultsPreferences.create(this),
         )
         Updater.start(this)
+        startWidgetUpdates()
+    }
+
+    /** Redraw the home screen widget whenever a snapshot or a camera's status changes. */
+    private fun startWidgetUpdates() {
+        val context = this
+        WidgetUpdateObserver(
+            signatures = widgetSignatures(container.cameraRepository.cameras, container.snapshotStore.snapshots),
+            push = { if (WidgetScheduler.hasWidgets(context)) RtspWidget().updateAll(context) },
+        ).start(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        WidgetScheduler.ensureScheduled(this)
     }
 }

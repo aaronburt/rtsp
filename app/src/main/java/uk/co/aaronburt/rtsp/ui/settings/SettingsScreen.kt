@@ -14,6 +14,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -29,6 +33,8 @@ import uk.co.aaronburt.rtsp.data.CameraRepository
 import kotlin.math.roundToInt
 import uk.co.aaronburt.rtsp.update.UpdateSettingsSection
 import uk.co.aaronburt.rtsp.sharing.CameraBackupSection
+import uk.co.aaronburt.rtsp.widget.WidgetPreferences
+import uk.co.aaronburt.rtsp.widget.WidgetScheduler
 
 @Composable
 fun SettingsScreen(
@@ -44,6 +50,9 @@ fun SettingsScreen(
     val defaults by streamDefaults.defaults.collectAsStateWithLifecycle()
     val refreshPreviews by preferences.refreshPreviews.collectAsStateWithLifecycle()
     val latencyLabel = stringResource(R.string.field_latency)
+    val context = LocalContext.current.applicationContext
+    val widgetPreferences = remember { WidgetPreferences.create(context) }
+    var widgetUnmeteredOnly by remember { mutableStateOf(widgetPreferences.unmeteredOnly) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -60,6 +69,18 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_refresh_previews_subtitle),
                 checked = refreshPreviews,
                 onCheckedChange = preferences::setRefreshPreviews,
+            )
+        }
+        SettingsSection(title = stringResource(R.string.settings_widget_title)) {
+            SwitchRow(
+                title = stringResource(R.string.settings_widget_unmetered_title),
+                subtitle = stringResource(R.string.settings_widget_unmetered_subtitle),
+                checked = widgetUnmeteredOnly,
+                onCheckedChange = {
+                    widgetUnmeteredOnly = it
+                    widgetPreferences.unmeteredOnly = it
+                    WidgetScheduler.onNetworkSettingChanged(context)
+                },
             )
         }
         SettingsSection(title = stringResource(R.string.settings_stream_defaults)) {

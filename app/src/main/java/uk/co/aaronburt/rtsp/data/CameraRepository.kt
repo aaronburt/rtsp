@@ -1,9 +1,13 @@
 package uk.co.aaronburt.rtsp.data
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 interface CameraRepository {
     val cameras: StateFlow<List<Camera>>
+
+    /** False until the saved cameras have been read, so a cold start is not mistaken for "no cameras". */
+    val loaded: StateFlow<Boolean> get() = AlwaysLoaded
 
     fun get(id: String): Camera?
 
@@ -21,3 +25,5 @@ interface CameraRepository {
 
     fun newId(): String
 }
+
+private val AlwaysLoaded: StateFlow<Boolean> = MutableStateFlow(true)

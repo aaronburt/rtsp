@@ -132,6 +132,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation("com.google.zxing:core:3.5.4")
 
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
+    implementation(libs.androidx.work.runtime.ktx)
+
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)

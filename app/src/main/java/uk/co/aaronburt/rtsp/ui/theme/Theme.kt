@@ -31,7 +31,7 @@ private val Divider = Color(0xFF23282D)
 private val OnInk = Color(0xFFECEEF0)
 private val Muted = Color(0xFFA1A8B0)
 
-private val DarkColors = darkColorScheme(
+internal val DarkColors = darkColorScheme(
     primary = Amber,
     onPrimary = OnAmber,
     primaryContainer = AmberContainer,
