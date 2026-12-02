@@ -14,6 +14,8 @@ import uk.co.aaronburt.rtsp.player.Media3ConnectionTester
 import uk.co.aaronburt.rtsp.player.StreamQuality
 import uk.co.aaronburt.rtsp.recording.FileRecordingStore
 import uk.co.aaronburt.rtsp.recording.StreamRecorder
+import uk.co.aaronburt.rtsp.security.AppLock
+import uk.co.aaronburt.rtsp.security.SharedAppLockStore
 import uk.co.aaronburt.rtsp.snapshot.FileSnapshotStore
 import uk.co.aaronburt.rtsp.storage.createSavedCameraRepository
 import uk.co.aaronburt.rtsp.ui.settings.SharedDisplayPreferences
@@ -51,6 +53,7 @@ class RtspApplication : Application() {
             recordingController = StreamRecorder(recordingStore),
             connectionTester = connectionTester,
             streamDefaults = SharedStreamDefaultsPreferences.create(this),
+            appLock = AppLock(SharedAppLockStore.create(this)),
         )
         Updater.start(this)
         startWidgetUpdates()

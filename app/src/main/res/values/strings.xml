@@ -172,4 +172,18 @@
     <string name="settings_widget_title">Home screen widget</string>
     <string name="settings_widget_unmetered_title">Refresh on Wi-Fi only</string>
     <string name="settings_widget_unmetered_subtitle">The widget opens each camera every 30 minutes to update its snapshot. Keep this on to avoid using mobile data. The refresh button always works.</string>
+    <string name="settings_privacy_title">Privacy</string>
+    <string name="settings_app_lock_title">App lock</string>
+    <string name="settings_app_lock_subtitle">Ask for your fingerprint, face or screen lock to open the app. Also hides the app\'s preview in recent apps.</string>
+    <string name="app_lock_needs_screen_lock">Set a screen lock in your phone\'s settings first. App lock uses it to check it\'s you.</string>
+    <string name="app_lock_confirm_on">Turn on app lock</string>
+    <string name="app_lock_confirm_off">Turn off app lock</string>
+    <string name="app_lock_timeout_title">Lock after leaving the app</string>
+    <string name="app_lock_timeout_immediately">Immediately</string>
+    <string name="app_lock_timeout_one_minute">1 min</string>
+    <string name="app_lock_timeout_five_minutes">5 min</string>
+    <string name="app_lock_locked_title">RTSP is locked</string>
+    <string name="app_lock_locked_body">Unlock with your fingerprint, face or screen lock to see your cameras.</string>
+    <string name="app_lock_unlock">Unlock</string>
+    <string name="app_lock_prompt_title">Unlock RTSP</string>
 </resources>

@@ -24,6 +24,7 @@
 
 - Add any `rtsp://` endpoint with optional sub stream URL, username and password
 - Passwords are encrypted on the device with the Android Keystore
+- Optional app lock with your fingerprint, face or screen lock, locking immediately or after 1 or 5 minutes away, and hiding camera feeds from the recent apps screen
 - TCP, UDP or automatic transport and adjustable latency
 - Automatic reconnect with backoff
 - Frozen-video detection based on advancing rendered frames
