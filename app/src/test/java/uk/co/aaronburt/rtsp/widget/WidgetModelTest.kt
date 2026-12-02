@@ -1,6 +1,9 @@
 package uk.co.aaronburt.rtsp.widget
 
 import java.io.File
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -32,18 +35,18 @@ class WidgetModelTest {
     }
 
     @Test
-    fun aSmallWidgetShowsOneCameraWithoutAnAge() {
+    fun aSmallWidgetShowsOneCameraWithoutATime() {
         val layout = layoutFor(widthDp = 110, heightDp = 110)
         assertEquals(1, layout.capacity)
-        assertFalse(layout.showAge)
+        assertFalse(layout.showTime)
     }
 
     @Test
-    fun aLargerWidgetShowsTwoByTwoWithAges() {
+    fun aLargerWidgetShowsTwoByTwoWithTimes() {
         val layout = layoutFor(widthDp = 250, heightDp = 200)
         assertEquals(2, layout.columns)
         assertEquals(2, layout.rows)
-        assertTrue(layout.showAge)
+        assertTrue(layout.showTime)
     }
 
     @Test
@@ -62,7 +65,7 @@ class WidgetModelTest {
     @Test
     fun rowsHoldAtMostTheColumnCountAndTheCapacity() {
         val cameras = (1..9).map { camera("c$it") }
-        val rows = tileRows(cameras, WidgetLayout(columns = 2, rows = 2, showAge = true))
+        val rows = tileRows(cameras, WidgetLayout(columns = 2, rows = 2, showTime = true))
         assertEquals(listOf(listOf("c1", "c2"), listOf("c3", "c4")), rows.map { row -> row.map { it.id } })
         assertEquals(listOf(listOf("c1")), tileRows(cameras.take(1), layoutFor(250, 200)).map { r -> r.map { it.id } })
     }
@@ -72,8 +75,8 @@ class WidgetModelTest {
         val ordered = orderForWidget(
             listOf(camera("a"), camera("b", favourite = true), camera("c"), camera("d"), camera("e")),
         )
-        val small = WidgetLayout(1, 1, showAge = false)
-        val medium = WidgetLayout(2, 1, showAge = true)
+        val small = WidgetLayout(1, 1, showTime = false)
+        val medium = WidgetLayout(2, 1, showTime = true)
         assertEquals(listOf("b", "a"), camerasToRefresh(ordered, listOf(small, medium)).map { it.id })
         assertEquals(listOf("b"), camerasToRefresh(ordered, listOf(small)).map { it.id })
     }
@@ -91,23 +94,37 @@ class WidgetModelTest {
         assertEquals(WidgetStatus.Unknown, statusOf(camera("a", status = CameraConnectionStatus.Checking)))
     }
 
+    private val utc = ZoneId.of("UTC")
+    private val noon = ZonedDateTime.of(2026, 12, 2, 12, 0, 0, 0, utc).toInstant().toEpochMilli()
+
+    private fun timeOf(capturedAt: Long?) = formatSnapshotTime(noon, capturedAt, utc, Locale.UK)
+
     @Test
-    fun ageIsShortAndRoundsDown() {
-        val now = 10L * 24 * 60 * 60 * 1000
-        fun ago(ms: Long) = formatAge(now, now - ms)
-        assertEquals("now", ago(30_000))
-        assertEquals("1m", ago(60_000))
-        assertEquals("59m", ago(59 * 60_000L + 59_000))
-        assertEquals("1h", ago(60 * 60_000L))
-        assertEquals("23h", ago(23 * 60 * 60_000L + 59 * 60_000L))
-        assertEquals("1d", ago(24 * 60 * 60_000L))
-        assertEquals("3d", ago(3 * 24 * 60 * 60_000L + 5))
+    fun aSnapshotFromTodayShowsItsClockTime() {
+        assertEquals("12:00", timeOf(noon))
+        assertEquals("08:05", timeOf(noon - (3 * 60 + 55) * 60_000L))
+        assertEquals("00:00", timeOf(noon - 12 * 60 * 60_000L))
     }
 
     @Test
-    fun ageIsNullWithoutASnapshotAndNeverNegative() {
-        assertNull(formatAge(1_000, null))
-        assertEquals("now", formatAge(1_000, 5_000))
+    fun anOlderSnapshotShowsItsDate() {
+        assertEquals("1 Dec", timeOf(noon - 12 * 60 * 60_000L - 1))
+        assertEquals("28 Nov", timeOf(noon - 4 * 24 * 60 * 60_000L))
+    }
+
+    @Test
+    fun theDayBoundaryFollowsTheTimeZone() {
+        val london = ZoneId.of("Europe/London")
+        val tokyo = ZoneId.of("Asia/Tokyo")
+        val lateEvening = ZonedDateTime.of(2026, 12, 2, 22, 0, 0, 0, utc).toInstant().toEpochMilli()
+        val now = lateEvening + 30 * 60_000L
+        assertEquals("22:00", formatSnapshotTime(now, lateEvening, london, Locale.UK))
+        assertEquals("07:00", formatSnapshotTime(now, lateEvening, tokyo, Locale.UK))
+    }
+
+    @Test
+    fun thereIsNoTimeWithoutASnapshot() {
+        assertNull(timeOf(null))
     }
 
     @Test

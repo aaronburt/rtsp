@@ -23,6 +23,15 @@ interface CameraRepository {
 
     fun reportConnection(id: String, online: Boolean) {}
 
+    /**
+     * Someone else is about to connect to this camera and will call [reportConnection] with the result,
+     * so automatic checks leave it alone until then. Cameras often allow only a few RTSP sessions.
+     */
+    fun beginExternalCheck(id: String) {}
+
+    /** Gives up a check started with [beginExternalCheck] without a result. */
+    fun endExternalCheck(id: String) {}
+
     fun newId(): String
 }
 

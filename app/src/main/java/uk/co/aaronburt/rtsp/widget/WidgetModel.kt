@@ -1,5 +1,10 @@
 package uk.co.aaronburt.rtsp.widget
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
 import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.data.CameraConnectionStatus
 import uk.co.aaronburt.rtsp.snapshot.Snapshot
@@ -8,14 +13,11 @@ private const val MIN_TILE_WIDTH_DP = 120
 private const val MIN_TILE_HEIGHT_DP = 90
 internal const val MAX_COLUMNS = 3
 internal const val MAX_ROWS = 3
-private const val AGE_MIN_TILE_WIDTH_DP = 120
-private const val AGE_MIN_TILE_HEIGHT_DP = 70
-private const val MINUTE_MS = 60_000L
-private const val HOUR_MS = 60 * MINUTE_MS
-private const val DAY_MS = 24 * HOUR_MS
+private const val TIME_MIN_TILE_WIDTH_DP = 120
+private const val TIME_MIN_TILE_HEIGHT_DP = 70
 
 /** How many tiles fit a widget of a given size, and how much each tile can show. */
-data class WidgetLayout(val columns: Int, val rows: Int, val showAge: Boolean) {
+data class WidgetLayout(val columns: Int, val rows: Int, val showTime: Boolean) {
     val capacity: Int get() = columns * rows
 }
 
@@ -27,8 +29,8 @@ fun layoutFor(widthDp: Int, heightDp: Int): WidgetLayout {
     return WidgetLayout(
         columns = columns,
         rows = rows,
-        // The smallest tiles cannot fit a name, a status dot and an age, so the age goes first.
-        showAge = tileWidth >= AGE_MIN_TILE_WIDTH_DP && tileHeight >= AGE_MIN_TILE_HEIGHT_DP,
+        // The smallest tiles cannot fit a name, a status dot and a time, so the time goes first.
+        showTime = tileWidth >= TIME_MIN_TILE_WIDTH_DP && tileHeight >= TIME_MIN_TILE_HEIGHT_DP,
     )
 }
 
@@ -57,16 +59,21 @@ fun statusOf(camera: Camera): WidgetStatus = when {
     else -> WidgetStatus.Unknown
 }
 
-/** Short age for a tile: "now", "5m", "3h" or "2d". Null when there is no snapshot yet. */
-fun formatAge(nowMs: Long, capturedAtMs: Long?): String? {
+/**
+ * When the tile's snapshot was taken: "13:05" for today, "2 Dec" before that. A clock time stays
+ * correct between redraws, where a relative age like "5m" would go stale. Null without a snapshot.
+ */
+fun formatSnapshotTime(
+    nowMs: Long,
+    capturedAtMs: Long?,
+    zone: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault(),
+): String? {
     if (capturedAtMs == null) return null
-    val age = (nowMs - capturedAtMs).coerceAtLeast(0)
-    return when {
-        age < MINUTE_MS -> "now"
-        age < HOUR_MS -> "${age / MINUTE_MS}m"
-        age < DAY_MS -> "${age / HOUR_MS}h"
-        else -> "${age / DAY_MS}d"
-    }
+    val captured = Instant.ofEpochMilli(capturedAtMs).atZone(zone)
+    val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+    val pattern = if (captured.toLocalDate() == today) "HH:mm" else "d MMM"
+    return DateTimeFormatter.ofPattern(pattern, locale).format(captured)
 }
 
 /** Longest side, in pixels, of the bitmap a tile receives. RemoteViews cap the total bitmap memory. */

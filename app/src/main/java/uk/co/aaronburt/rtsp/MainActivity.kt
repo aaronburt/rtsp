@@ -18,6 +18,7 @@ import uk.co.aaronburt.rtsp.ui.live.Media3PlayerSlot
 import uk.co.aaronburt.rtsp.ui.live.ActivityPictureInPicture
 import uk.co.aaronburt.rtsp.ui.live.LocalPictureInPicture
 import uk.co.aaronburt.rtsp.ui.theme.RtspTheme
+import uk.co.aaronburt.rtsp.widget.WidgetPreferences
 
 class MainActivity : ComponentActivity() {
     val pictureInPicture by lazy { ActivityPictureInPicture(this) }
@@ -64,8 +65,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleOpenCamera(intent: Intent?) {
-        val cameraId = OpenCamera.cameraIdFrom(intent?.action, intent?.getStringExtra(OpenCamera.EXTRA_CAMERA_ID))
-            ?: return
+        val cameraId = OpenCamera.cameraIdFrom(
+            action = intent?.action,
+            cameraId = intent?.getStringExtra(OpenCamera.EXTRA_CAMERA_ID),
+            token = intent?.getStringExtra(OpenCamera.EXTRA_TOKEN),
+            expectedToken = WidgetPreferences.create(this).intentToken,
+        ) ?: return
         openCameraRequest = OpenCameraRequest(cameraId, ++requestSerial)
     }
 }

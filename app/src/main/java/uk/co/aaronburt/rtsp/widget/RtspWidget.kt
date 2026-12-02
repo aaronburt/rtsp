@@ -5,6 +5,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,6 +52,7 @@ import uk.co.aaronburt.rtsp.MainActivity
 import uk.co.aaronburt.rtsp.R
 import uk.co.aaronburt.rtsp.RtspApplication
 import uk.co.aaronburt.rtsp.data.Camera
+import uk.co.aaronburt.rtsp.snapshot.Snapshot
 import uk.co.aaronburt.rtsp.ui.theme.DarkColors
 import uk.co.aaronburt.rtsp.ui.theme.Danger
 import uk.co.aaronburt.rtsp.ui.theme.StatusPending
@@ -72,21 +76,30 @@ class RtspWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val container = (context.applicationContext as RtspApplication).container
-        val cameras = orderForWidget(awaitLoadedCameras(container.cameraRepository)).take(MAX_WIDGET_TILES)
-        val snapshots = container.snapshotStore.snapshots.value
-        val tiles = withContext(Dispatchers.IO) {
-            cameras.map { camera ->
+        val repository = container.cameraRepository
+        val store = container.snapshotStore
+        val initial = loadTiles(awaitLoadedCameras(repository), store.snapshots.value)
+        provideContent {
+            // A running session only recomposes on update; it does not call provideGlance again.
+            // Reading the flows here means a refresh that lands while the session is open still shows.
+            val cameras by repository.cameras.collectAsState()
+            val snapshots by store.snapshots.collectAsState()
+            val tiles by produceState(initial, cameras, snapshots) {
+                value = if (cameras.isEmpty() && !repository.loaded.value) initial else loadTiles(cameras, snapshots)
+            }
+            GlanceTheme(colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) GlanceTheme.colors else AppGlanceColors) {
+                WidgetContent(tiles)
+            }
+        }
+    }
+
+    private suspend fun loadTiles(cameras: List<Camera>, snapshots: Map<String, Snapshot>): List<WidgetTile> =
+        withContext(Dispatchers.IO) {
+            orderForWidget(cameras).take(MAX_WIDGET_TILES).map { camera ->
                 val snapshot = snapshots[camera.id]
                 WidgetTile(camera, snapshot?.file?.let(::decodeOrNull), snapshot?.capturedAt)
             }
         }
-        val now = System.currentTimeMillis()
-        provideContent {
-            GlanceTheme(colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) GlanceTheme.colors else AppGlanceColors) {
-                WidgetContent(tiles, now)
-            }
-        }
-    }
 
     private fun decodeOrNull(file: File): Bitmap? = try {
         decodeForWidget(file)
@@ -98,7 +111,7 @@ class RtspWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun WidgetContent(tiles: List<WidgetTile>, now: Long) {
+private fun WidgetContent(tiles: List<WidgetTile>) {
     val size = LocalSize.current
     val layout = layoutFor(size.width.value.toInt(), size.height.value.toInt())
     Box(
@@ -108,18 +121,18 @@ private fun WidgetContent(tiles: List<WidgetTile>, now: Long) {
             .cornerRadius(16.dp)
             .padding(4.dp),
     ) {
-        if (tiles.isEmpty()) EmptyState() else Grid(tiles, layout, now)
+        if (tiles.isEmpty()) EmptyState() else Grid(tiles, layout)
         Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) { RefreshButton() }
     }
 }
 
 @Composable
-private fun Grid(tiles: List<WidgetTile>, layout: WidgetLayout, now: Long) {
+private fun Grid(tiles: List<WidgetTile>, layout: WidgetLayout) {
     Column(modifier = GlanceModifier.fillMaxSize()) {
         tileRows(tiles, layout).forEach { row ->
             Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
                 row.forEach { tile ->
-                    Tile(tile, layout.showAge, now, GlanceModifier.defaultWeight().fillMaxHeight().padding(2.dp))
+                    Tile(tile, layout.showTime, GlanceModifier.defaultWeight().fillMaxHeight().padding(2.dp))
                 }
                 // A short last row keeps every tile the same size.
                 repeat(layout.columns - row.size) { Spacer(GlanceModifier.defaultWeight()) }
@@ -129,9 +142,9 @@ private fun Grid(tiles: List<WidgetTile>, layout: WidgetLayout, now: Long) {
 }
 
 @Composable
-private fun Tile(tile: WidgetTile, showAge: Boolean, now: Long, modifier: GlanceModifier) {
+private fun Tile(tile: WidgetTile, showTime: Boolean, modifier: GlanceModifier) {
     val context = LocalContext.current
-    val age = if (showAge) formatAge(now, tile.capturedAt) else null
+    val time = if (showTime) formatSnapshotTime(System.currentTimeMillis(), tile.capturedAt) else null
     Box(modifier = modifier) {
         Box(
             modifier = GlanceModifier.fillMaxSize()
@@ -174,10 +187,10 @@ private fun Tile(tile: WidgetTile, showAge: Boolean, now: Long, modifier: Glance
                     maxLines = 1,
                     style = TextStyle(color = ColorProvider(OnScrim), fontSize = 11.sp, fontWeight = FontWeight.Medium),
                 )
-                if (age != null) {
+                if (time != null) {
                     Spacer(GlanceModifier.width(4.dp))
                     Text(
-                        text = age,
+                        text = time,
                         maxLines = 1,
                         style = TextStyle(color = ColorProvider(OnScrim), fontSize = 10.sp),
                     )

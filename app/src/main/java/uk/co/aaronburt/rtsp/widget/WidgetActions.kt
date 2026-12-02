@@ -25,5 +25,6 @@ fun openCameraIntent(context: Context, cameraId: String): Intent =
         action = OpenCamera.ACTION
         data = Uri.Builder().scheme("rtsp-widget").authority("camera").appendPath(cameraId).build()
         putExtra(OpenCamera.EXTRA_CAMERA_ID, cameraId)
+        putExtra(OpenCamera.EXTRA_TOKEN, WidgetPreferences.create(context).intentToken)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }

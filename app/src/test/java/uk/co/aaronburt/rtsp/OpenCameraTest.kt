@@ -5,26 +5,43 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OpenCameraTest {
+    private val token = "secret"
+
+    private fun parse(action: String? = OpenCamera.ACTION, id: String? = "front-door", sent: String? = token) =
+        OpenCamera.cameraIdFrom(action, id, sent, expectedToken = token)
+
     @Test
     fun anOpenCameraIntentYieldsItsCameraId() {
-        assertEquals("front-door", OpenCamera.cameraIdFrom(OpenCamera.ACTION, "front-door"))
+        assertEquals("front-door", parse())
     }
 
     @Test
     fun theIdIsTrimmed() {
-        assertEquals("garage", OpenCamera.cameraIdFrom(OpenCamera.ACTION, "  garage "))
+        assertEquals("garage", parse(id = "  garage "))
     }
 
     @Test
     fun otherIntentsAreIgnored() {
-        assertNull(OpenCamera.cameraIdFrom("android.intent.action.MAIN", "front-door"))
-        assertNull(OpenCamera.cameraIdFrom(null, "front-door"))
+        assertNull(parse(action = "android.intent.action.MAIN"))
+        assertNull(parse(action = null))
     }
 
     @Test
     fun aMissingOrBlankIdIsIgnored() {
-        assertNull(OpenCamera.cameraIdFrom(OpenCamera.ACTION, null))
-        assertNull(OpenCamera.cameraIdFrom(OpenCamera.ACTION, ""))
-        assertNull(OpenCamera.cameraIdFrom(OpenCamera.ACTION, "   "))
+        assertNull(parse(id = null))
+        assertNull(parse(id = ""))
+        assertNull(parse(id = "   "))
+    }
+
+    @Test
+    fun anIntentWithoutTheWidgetsTokenIsIgnored() {
+        assertNull(parse(sent = null))
+        assertNull(parse(sent = ""))
+        assertNull(parse(sent = "guessed"))
+    }
+
+    @Test
+    fun anEmptyExpectedTokenNeverMatches() {
+        assertNull(OpenCamera.cameraIdFrom(OpenCamera.ACTION, "front-door", "", expectedToken = ""))
     }
 }

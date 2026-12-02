@@ -58,7 +58,18 @@ class GlFrameGrabber private constructor() {
     private var closed = false
     private val textureMatrix = FloatArray(16)
 
-    suspend fun capture(width: Int, height: Int): Bitmap? = onGl { if (closed) null else draw(width, height) }
+    suspend fun capture(width: Int, height: Int): Bitmap? = suspendCancellableCoroutine { continuation ->
+        handler.post {
+            val bitmap = try {
+                if (closed) null else draw(width, height)
+            } catch (error: Throwable) {
+                continuation.resumeWithException(error)
+                return@post
+            }
+            // A caller that timed out in the meantime never sees the bitmap, so it is recycled here.
+            continuation.resume(bitmap) { _, value, _ -> value?.recycle() }
+        }
+    }
 
     fun close() {
         handler.post {
@@ -142,6 +153,8 @@ class GlFrameGrabber private constructor() {
         val texture = surfaceTexture ?: return null
         if (mutableFrames.value == 0L || width <= 0 || height <= 0) return null
         ensureTarget(width, height)
+        // Clear any earlier error, so the check after the read-back only reports this draw.
+        repeat(MAX_STALE_ERRORS) { if (GLES20.glGetError() == GLES20.GL_NO_ERROR) return@repeat }
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo)
         GLES20.glViewport(0, 0, width, height)
         GLES20.glUseProgram(program)
@@ -239,6 +252,8 @@ class GlFrameGrabber private constructor() {
                 null
             }
         }
+
+        private const val MAX_STALE_ERRORS = 8
 
         private val QUAD: FloatBuffer = floatBuffer(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
         private val QUAD_TEX: FloatBuffer = floatBuffer(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f)

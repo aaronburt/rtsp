@@ -31,6 +31,7 @@ class MonitoredCameraRepository(
 
     private val health = MutableStateFlow<Map<String, Health>>(emptyMap())
     private val jobs = mutableMapOf<String, Job>()
+    private val external = mutableSetOf<String>()
     private val permits = Semaphore(2)
 
     override val cameras = combine(delegate.cameras, health) { list, states ->
@@ -47,7 +48,9 @@ class MonitoredCameraRepository(
                 val current = list.associateBy { it.id }
                 (previous.keys - current.keys).forEach { jobs.remove(it)?.cancel() }
                 health.update { it.filterKeys(current::containsKey) }
-                list.filter { !sameEndpoint(previous[it.id], it) }.forEach { retry(it.id) }
+                external.retainAll(current.keys)
+                // A held camera is only skipped when it first appears: an edited endpoint is always rechecked.
+                list.filter { !sameEndpoint(previous[it.id], it) && (it.id !in external || previous[it.id] != null) }.forEach { retry(it.id) }
                 previous = current
             }
         }
@@ -56,11 +59,12 @@ class MonitoredCameraRepository(
     override fun get(id: String): Camera? = delegate.get(id)?.let { decorate(it, health.value[id]) }
 
     override fun refresh() {
-        delegate.cameras.value.forEach { if (jobs[it.id]?.isActive != true) retry(it.id) }
+        delegate.cameras.value.forEach { if (jobs[it.id]?.isActive != true && it.id !in external) retry(it.id) }
     }
 
     override fun retry(id: String) {
         val camera = delegate.get(id) ?: return
+        external -= id
         jobs.remove(id)?.cancel()
         setHealth(id, Health(CameraConnectionStatus.Checking))
         val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -83,11 +87,25 @@ class MonitoredCameraRepository(
 
     override fun reportConnection(id: String, online: Boolean) {
         if (delegate.get(id) == null) return
+        external -= id
         jobs.remove(id)?.cancel()
         setHealth(id, if (online) Health(CameraConnectionStatus.Online) else offline(null))
     }
 
+    override fun beginExternalCheck(id: String) {
+        if (delegate.get(id) == null) return
+        jobs.remove(id)?.cancel()
+        external += id
+        setHealth(id, Health(CameraConnectionStatus.Checking))
+    }
+
+    override fun endExternalCheck(id: String) {
+        if (!external.remove(id)) return
+        if (health.value[id]?.status == CameraConnectionStatus.Checking) health.update { it - id }
+    }
+
     override fun delete(id: String) {
+        external -= id
         jobs.remove(id)?.cancel()
         health.update { it - id }
         delegate.delete(id)
