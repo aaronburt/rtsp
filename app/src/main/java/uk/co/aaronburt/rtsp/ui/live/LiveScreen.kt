@@ -112,7 +112,10 @@ fun LiveScreen(
     ImmersiveEffect(enabled = fullscreen && !pipState.videoOnly)
     BackHandler(enabled = fullscreenOverride == true && !pipState.videoOnly) { fullscreenOverride = false }
     val clock = rememberClock(enabled = showClock)
+    // Status and snapshot source change rarely and the whole screen depends on them. Stream details change
+    // every second, so they live in their own state that only the open details panel and PiP read.
     val playerInfo = remember(camera.id) { mutableStateOf(PlayerInfo()) }
+    val playerDetails = remember(camera.id) { mutableStateOf(StreamDetails()) }
     val status = playerInfo.value.status
     val snapshot = rememberSnapshotAction(camera.id, playerInfo.value.snapshotSource)
     val scope = rememberCoroutineScope()
@@ -124,7 +127,7 @@ fun LiveScreen(
     val pipFailure = stringResource(R.string.pip_unavailable)
     val pipEnabled = pictureInPicture.supported && playerInfo.value.snapshotSource != null
     val enterPip = {
-        if (!pictureInPicture.enter(playerInfo.value.details.frameSize?.aspectRatio ?: (16f / 9f), videoBounds)) {
+        if (!pictureInPicture.enter(playerDetails.value.frameSize?.aspectRatio ?: (16f / 9f), videoBounds)) {
             scope.launch { snapshot.messages.showSnackbar(pipFailure) }
         }
         Unit
@@ -133,8 +136,9 @@ fun LiveScreen(
         movableContentOf { current: Camera, quality: StreamQuality, muted: Boolean, zoomEnabled: Boolean ->
             ZoomableVideo(enabled = zoomEnabled, controlsVisible = !videoOnly) {
                 playerSlot(current, quality, muted, Modifier.fillMaxSize()) {
-                    playerInfo.value = it
-                    viewModel.reportConnection(it.status)
+                    if (it.status != playerInfo.value.status) viewModel.reportConnection(it.status)
+                    playerInfo.value = it.copy(details = StreamDetails())
+                    playerDetails.value = it.details
                 }
             }
         }
@@ -184,7 +188,7 @@ fun LiveScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            StatsRow(state = state, status = status, details = playerInfo.value.details, onToggleDetails = viewModel::toggleDetails)
+            StatsRow(state = state, status = status, readDetails = { playerDetails.value }, onToggleDetails = viewModel::toggleDetails)
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -374,7 +378,7 @@ private fun OverlayButton(
 }
 
 @Composable
-private fun StatsRow(state: LiveState, status: StreamStatus, details: StreamDetails, onToggleDetails: () -> Unit) {
+private fun StatsRow(state: LiveState, status: StreamStatus, readDetails: () -> StreamDetails, onToggleDetails: () -> Unit) {
     val camera = state.camera ?: return
     Column {
         Row(
@@ -406,6 +410,8 @@ private fun StatsRow(state: LiveState, status: StreamStatus, details: StreamDeta
             }
         }
         if (state.detailsOpen) {
+            // Read here, so a closed panel does not recompose when the bitrate changes.
+            val details = readDetails()
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),

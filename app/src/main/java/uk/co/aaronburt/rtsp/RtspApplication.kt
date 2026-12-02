@@ -11,6 +11,7 @@ import uk.co.aaronburt.rtsp.data.AppContainer
 import uk.co.aaronburt.rtsp.data.PersistentCameraRepository
 import uk.co.aaronburt.rtsp.data.MonitoredCameraRepository
 import uk.co.aaronburt.rtsp.player.Media3ConnectionTester
+import uk.co.aaronburt.rtsp.player.StreamQuality
 import uk.co.aaronburt.rtsp.recording.FileRecordingStore
 import uk.co.aaronburt.rtsp.recording.StreamRecorder
 import uk.co.aaronburt.rtsp.snapshot.FileSnapshotStore
@@ -40,7 +41,8 @@ class RtspApplication : Application() {
                     saved = createSavedCameraRepository(this),
                     scope = scope,
                 ),
-                tester = connectionTester,
+                // Status checks only need to know the camera streams, so they use the lighter sub stream.
+                tester = Media3ConnectionTester(this, StreamQuality.Sub),
                 scope = scope,
             ),
             snapshotStore = FileSnapshotStore(File(filesDir, "snapshots")),

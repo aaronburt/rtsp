@@ -17,11 +17,22 @@ import kotlinx.coroutines.sync.withPermit
 import uk.co.aaronburt.rtsp.player.CameraConnectionTester
 import uk.co.aaronburt.rtsp.player.ConnectionResult
 
-/** Connection status is session data: never persist a guessed online flag with a saved camera. */
+/** How long a camera confirmed online is trusted before [MonitoredCameraRepository.refresh] tests it again. */
+const val ONLINE_RECHECK_MS = 5 * 60_000L
+
+/**
+ * Connection status is session data: never persist a guessed online flag with a saved camera.
+ *
+ * Every check streams video from the camera, so checks only run when something asks for them: [refresh]
+ * from a screen that shows status, [retry], or an edited endpoint. Starting the process, for example
+ * for the widget's background job, tests nothing.
+ */
 class MonitoredCameraRepository(
     private val delegate: CameraRepository,
     private val tester: CameraConnectionTester,
     private val scope: CoroutineScope,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val onlineRecheckMs: Long = ONLINE_RECHECK_MS,
 ) : CameraRepository by delegate {
     private data class Health(
         val status: CameraConnectionStatus,
@@ -32,6 +43,8 @@ class MonitoredCameraRepository(
     private val health = MutableStateFlow<Map<String, Health>>(emptyMap())
     private val jobs = mutableMapOf<String, Job>()
     private val external = mutableSetOf<String>()
+    // When each camera was last seen online. Kept out of [health] so that confirming it emits nothing.
+    private val confirmedAt = mutableMapOf<String, Long>()
     private val permits = Semaphore(2)
 
     override val cameras = combine(delegate.cameras, health) { list, states ->
@@ -49,8 +62,11 @@ class MonitoredCameraRepository(
                 (previous.keys - current.keys).forEach { jobs.remove(it)?.cancel() }
                 health.update { it.filterKeys(current::containsKey) }
                 external.retainAll(current.keys)
-                // A held camera is only skipped when it first appears: an edited endpoint is always rechecked.
-                list.filter { !sameEndpoint(previous[it.id], it) && (it.id !in external || previous[it.id] != null) }.forEach { retry(it.id) }
+                confirmedAt.keys.retainAll(current.keys)
+                // Only an edited endpoint is rechecked here. A camera that has just loaded or been added
+                // waits for refresh(), which the camera list calls as soon as it is on screen.
+                list.filter { camera -> previous[camera.id]?.let { !sameEndpoint(it, camera) } == true }
+                    .forEach { retry(it.id) }
                 previous = current
             }
         }
@@ -58,8 +74,12 @@ class MonitoredCameraRepository(
 
     override fun get(id: String): Camera? = delegate.get(id)?.let { decorate(it, health.value[id]) }
 
+    /** Tests every camera that is not already being checked, except those seen online in the last few minutes. */
     override fun refresh() {
-        delegate.cameras.value.forEach { if (jobs[it.id]?.isActive != true && it.id !in external) retry(it.id) }
+        val now = clock()
+        delegate.cameras.value.forEach {
+            if (jobs[it.id]?.isActive != true && it.id !in external && !recentlyOnline(it.id, now)) retry(it.id)
+        }
     }
 
     override fun retry(id: String) {
@@ -77,8 +97,8 @@ class MonitoredCameraRepository(
             }
             if (!sameEndpoint(delegate.get(id), camera)) return@launch
             when (result) {
-                ConnectionResult.Available -> setHealth(id, Health(CameraConnectionStatus.Online))
-                is ConnectionResult.Failed -> setHealth(id, offline(result.reason))
+                ConnectionResult.Available -> markOnline(id)
+                is ConnectionResult.Failed -> markOffline(id, result.reason)
             }
         }
         jobs[id] = job
@@ -89,7 +109,12 @@ class MonitoredCameraRepository(
         if (delegate.get(id) == null) return
         external -= id
         jobs.remove(id)?.cancel()
-        setHealth(id, if (online) Health(CameraConnectionStatus.Online) else offline(null))
+        if (online) {
+            markOnline(id)
+        } else if (health.value[id]?.status != CameraConnectionStatus.Offline) {
+            // A repeated report keeps the time the camera first went offline.
+            markOffline(id, null)
+        }
     }
 
     override fun beginExternalCheck(id: String) {
@@ -107,8 +132,25 @@ class MonitoredCameraRepository(
     override fun delete(id: String) {
         external -= id
         jobs.remove(id)?.cancel()
+        confirmedAt -= id
         health.update { it - id }
         delegate.delete(id)
+    }
+
+    private fun recentlyOnline(id: String, now: Long): Boolean {
+        if (health.value[id]?.status != CameraConnectionStatus.Online) return false
+        val at = confirmedAt[id] ?: return false
+        return now - at < onlineRecheckMs
+    }
+
+    private fun markOnline(id: String) {
+        confirmedAt[id] = clock()
+        setHealth(id, Health(CameraConnectionStatus.Online))
+    }
+
+    private fun markOffline(id: String, reason: String?) {
+        confirmedAt -= id
+        setHealth(id, offline(reason))
     }
 
     private fun setHealth(id: String, value: Health) {
