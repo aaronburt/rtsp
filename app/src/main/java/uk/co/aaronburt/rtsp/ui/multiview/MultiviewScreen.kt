@@ -155,8 +155,11 @@ private fun MultiviewTile(
     ) {
         if (camera.online) {
             playerSlot(camera, quality, true, Modifier.fillMaxSize()) {
-                playerStatus = it.status
-                onStatus(it.status)
+                // Called again every second with new stream details, which a tile does not show.
+                if (it.status != playerStatus) {
+                    playerStatus = it.status
+                    onStatus(it.status)
+                }
             }
         } else {
             Box(

@@ -32,6 +32,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import uk.co.aaronburt.rtsp.R
 import uk.co.aaronburt.rtsp.data.Camera
@@ -128,14 +130,16 @@ internal fun Media3Player(
     }
 
     val state by controller.state.collectAsStateWithLifecycle()
-    val details by controller.details.collectAsStateWithLifecycle()
-    val frameAvailable by controller.videoFrameAvailable.collectAsStateWithLifecycle()
     val currentOnStatus by rememberUpdatedState(onStatus)
-    LaunchedEffect(state, details, frameAvailable) {
-        currentOnStatus(PlayerInfo(
-            state.toStatus(), details,
-            snapshotSource.takeIf { state == StreamState.Playing && frameAvailable },
-        ))
+    // Stream details change every second. Collecting them here, outside composition, keeps the player
+    // from recomposing each time; callers decide what to redraw.
+    LaunchedEffect(controller, snapshotSource) {
+        combine(controller.state, controller.details, controller.videoFrameAvailable) { state, details, frameAvailable ->
+            PlayerInfo(
+                state.toStatus(), details,
+                snapshotSource.takeIf { state == StreamState.Playing && frameAvailable },
+            )
+        }.distinctUntilChanged().collect { currentOnStatus(it) }
     }
     val snapshot = rememberSnapshot(camera.id)
     val backdropAlpha by animateFloatAsState(

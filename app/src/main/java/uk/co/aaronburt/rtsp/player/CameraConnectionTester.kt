@@ -21,8 +21,16 @@ object NoConnectionTester : CameraConnectionTester {
         ConnectionResult.Failed("Connection testing is unavailable")
 }
 
-/** Tests the actual RTSP stream, including authentication and incoming media, without saving it. */
-class Media3ConnectionTester(context: Context) : CameraConnectionTester {
+/**
+ * Tests the actual RTSP stream, including authentication and incoming media, without saving it.
+ * [quality] picks the stream: the camera form tests the main stream it was given, while background
+ * status checks use the sub stream, which carries a fraction of the data and decodes far more cheaply.
+ * A camera without a sub stream is always tested on its main stream.
+ */
+class Media3ConnectionTester(
+    context: Context,
+    private val quality: StreamQuality = StreamQuality.Main,
+) : CameraConnectionTester {
     private val appContext = context.applicationContext
 
     override suspend fun test(camera: Camera): ConnectionResult = withContext(Dispatchers.Main.immediate) {
@@ -50,7 +58,7 @@ class Media3ConnectionTester(context: Context) : CameraConnectionTester {
         try {
             val config = camera.toStreamConfig()
             engine.setMuted(true)
-            engine.load(StreamSource(config.mainUrl, config.transport, config.latencyMs))
+            engine.load(StreamSource(config.urlFor(quality), config.transport, config.latencyMs))
             withTimeoutOrNull(20_000) { result.await() }
                 ?: ConnectionResult.Failed("Camera did not respond with a playable stream")
         } finally {
