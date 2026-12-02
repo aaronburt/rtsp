@@ -14,6 +14,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -28,6 +29,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import uk.co.aaronburt.rtsp.OpenCameraRequest
 import uk.co.aaronburt.rtsp.R
 import uk.co.aaronburt.rtsp.data.AppContainer
 import uk.co.aaronburt.rtsp.ui.cameras.CamerasScreen
@@ -75,8 +77,19 @@ fun RtspApp(
     container: AppContainer,
     modifier: Modifier = Modifier,
     playerSlot: PlayerSlot = PlaceholderPlayerSlot,
+    openCamera: OpenCameraRequest? = null,
+    onOpenCameraHandled: (OpenCameraRequest) -> Unit = {},
 ) {
     val navController = rememberNavController()
+    LaunchedEffect(openCamera) {
+        val request = openCamera ?: return@LaunchedEffect
+        // Back from the camera returns to the list, whatever was open before.
+        navController.navigate(Routes.live(request.cameraId)) {
+            popUpTo(Routes.Cameras)
+            launchSingleTop = true
+        }
+        onOpenCameraHandled(request)
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
     val showBar = destination?.route in barRoutes

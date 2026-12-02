@@ -8,7 +8,6 @@ import android.view.SurfaceView
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.suspendCancellableCoroutine
 import uk.co.aaronburt.rtsp.player.FrameSize
-import kotlin.math.roundToInt
 
 private const val MAX_CAPTURE_WIDTH = 640
 
@@ -25,14 +24,7 @@ class SurfaceCapture {
             onResult(null)
             return
         }
-        val sourceWidth = sourceSize?.takeIf { it.width > 0 && it.height > 0 }
-            ?.let { it.width * it.pixelRatio.toDouble() }?.takeIf { it.isFinite() && it > 0 }
-            ?: surfaceView.width.toDouble()
-        val sourceHeight = sourceSize?.height?.takeIf { it > 0 }?.toDouble() ?: surfaceView.height.toDouble()
-        val limit = maxDimension.coerceIn(1, 1920)
-        val scale = minOf(1.0, limit / sourceWidth, limit / sourceHeight)
-        val width = (sourceWidth * scale).roundToInt().coerceAtLeast(1)
-        val height = (sourceHeight * scale).roundToInt().coerceAtLeast(1)
+        val (width, height) = captureSize(sourceSize, surfaceView.width, surfaceView.height, maxDimension)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
             PixelCopy.request(surfaceView, bitmap, { result ->

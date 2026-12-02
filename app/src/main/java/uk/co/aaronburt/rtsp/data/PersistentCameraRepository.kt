@@ -17,6 +17,8 @@ class PersistentCameraRepository(
         .map { list -> list.map(::toCamera) }
         .stateIn(scope, SharingStarted.Eagerly, saved.cameras.value.map(::toCamera))
 
+    override val loaded: StateFlow<Boolean> = saved.loaded
+
     override fun get(id: String): Camera? = saved.get(id)?.let(::toCamera)
 
     override fun save(camera: Camera) {

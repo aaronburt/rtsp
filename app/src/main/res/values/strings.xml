@@ -164,4 +164,12 @@
     <string name="snapshot_failed">Could not save a live snapshot. Check that the camera is playing and try again.</string>
     <string name="snapshot_share_failed">Could not open a sharing app.</string>
     <string name="action_share">Share</string>
+    <string name="widget_label">Cameras</string>
+    <string name="widget_description">Last-seen snapshots of your cameras. Tap one to open its live view.</string>
+    <string name="widget_empty_title">No cameras yet</string>
+    <string name="widget_add_camera">Add a camera</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="settings_widget_title">Home screen widget</string>
+    <string name="settings_widget_unmetered_title">Refresh on Wi-Fi only</string>
+    <string name="settings_widget_unmetered_subtitle">The widget opens each camera every 30 minutes to update its snapshot. Keep this on to avoid using mobile data. The refresh button always works.</string>
 </resources>
