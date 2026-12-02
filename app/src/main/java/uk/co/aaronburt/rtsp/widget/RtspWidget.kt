@@ -1,6 +1,7 @@
 package uk.co.aaronburt.rtsp.widget
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.runtime.Composable
@@ -201,7 +202,7 @@ private fun EmptyState() {
         Spacer(GlanceModifier.size(6.dp))
         androidx.glance.Button(
             text = context.getString(R.string.widget_add_camera),
-            onClick = actionStartActivity<MainActivity>(),
+            onClick = actionStartActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)),
         )
     }
 }
