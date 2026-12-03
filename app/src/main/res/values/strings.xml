@@ -54,12 +54,12 @@
     <string name="recording_folder_app_storage">In the app. Removed if the app is uninstalled.</string>
     <string name="recording_folder_picked">Saving to %1$s</string>
     <string name="recording_folder_lost">The app can no longer save to %1$s. It may have been moved, deleted or had its access removed. Choose it again, or new recordings will fail.</string>
-    <string name="recording_folder_lost_list">Can't open the save folder %1$s, so its recordings aren't listed. Choose it again in Settings.</string>
+    <string name="recording_folder_lost_list">Can\'t open the save folder %1$s, so its recordings aren\'t listed. Choose it again in Settings.</string>
     <string name="recording_folder_unknown">the chosen folder</string>
     <string name="recording_folder_choose">Choose folder</string>
     <string name="recording_folder_choose_again">Choose again</string>
     <string name="recording_folder_use_app_storage">Use app storage</string>
-    <string name="recording_folder_pick_failed">Couldn't use that folder. Try another one.</string>
+    <string name="recording_folder_pick_failed">Couldn\'t use that folder. Try another one.</string>
     <string name="recording_channel_name">Recording</string>
     <string name="recording_channel_description">Shows while a camera is being recorded, with a button to stop.</string>
     <string name="recording_alert_channel_name">Recording problems</string>
