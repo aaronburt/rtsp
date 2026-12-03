@@ -12,7 +12,10 @@ mkdir -p "$LOGS"
 # ports each SETUP asks for. See docs/verification-0.4.0.md.
 python3 "$ROOT/tools/rtsp-fixtures/emulator_udp_proxy.py" "$SERIAL" > "$LOGS/udp-proxy.log" 2>&1 &
 PROXY=$!
-trap 'kill $PROXY 2>/dev/null || true' EXIT
+adb -s "$SERIAL" logcat -c || true
+adb -s "$SERIAL" logcat -v threadtime > "$LOGS/logcat.txt" 2>&1 &
+LOGCAT=$!
+trap 'kill $PROXY $LOGCAT 2>/dev/null || true' EXIT
 
 # Keep the screen on and animations off so Compose tests are not slowed or flaky.
 adb -s "$SERIAL" shell settings put global window_animation_scale 0
