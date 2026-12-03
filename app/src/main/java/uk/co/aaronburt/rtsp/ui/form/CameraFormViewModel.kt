@@ -20,6 +20,7 @@ import uk.co.aaronburt.rtsp.data.Transport
 import uk.co.aaronburt.rtsp.data.splitCredentials
 import uk.co.aaronburt.rtsp.discovery.CameraDiscovery
 import uk.co.aaronburt.rtsp.discovery.DiscoveredCamera
+import uk.co.aaronburt.rtsp.discovery.DiscoveredStreams
 import uk.co.aaronburt.rtsp.discovery.NoCameraDiscovery
 import uk.co.aaronburt.rtsp.discovery.NoLocalNetworkException
 import uk.co.aaronburt.rtsp.discovery.StreamLookup
@@ -200,25 +201,25 @@ class CameraFormViewModel(
                 StreamLookup.Failed("Could not read the camera's streams.")
             }
             when (result) {
-                is StreamLookup.Found -> {
-                    val main = splitCredentials(result.streams.mainUrl)
-                    val sub = splitCredentials(result.streams.subUrl.orEmpty())
-                    change { form ->
-                        form.copy(
-                            name = form.name.ifBlank { result.streams.name ?: camera.title },
-                            url = main.url,
-                            subUrl = sub.url,
-                            username = form.username.ifBlank { main.username.orEmpty() },
-                            password = form.password.ifEmpty { main.password.orEmpty() },
-                            discovery = form.discovery.copy(resolvingHost = null, selectedHost = camera.host, message = null),
-                        )
-                    }
-                }
-                StreamLookup.NeedsCredentials -> updateDiscovery {
-                    it.copy(resolvingHost = null, message = "Enter the camera's username and password below, then tap it again.")
-                }
+                is StreamLookup.Found -> fill(camera, result.streams, result.note)
+                is StreamLookup.NeedsCredentials -> fill(camera, result.guess, NEEDS_CREDENTIALS)
                 is StreamLookup.Failed -> updateDiscovery { it.copy(resolvingHost = null, message = result.reason) }
             }
+        }
+    }
+
+    private fun fill(camera: DiscoveredCamera, streams: DiscoveredStreams, message: String?) {
+        val main = splitCredentials(streams.mainUrl)
+        val sub = splitCredentials(streams.subUrl.orEmpty())
+        change { form ->
+            form.copy(
+                name = form.name.ifBlank { streams.name ?: camera.title },
+                url = main.url,
+                subUrl = sub.url,
+                username = form.username.ifBlank { main.username.orEmpty() },
+                password = form.password.ifEmpty { main.password.orEmpty() },
+                discovery = form.discovery.copy(resolvingHost = null, selectedHost = camera.host, message = message),
+            )
         }
     }
 
@@ -271,6 +272,8 @@ class CameraFormViewModel(
 
     companion object {
         const val ARG_ID = "id"
+        internal const val NEEDS_CREDENTIALS =
+            "Filled in the usual address for this camera. Enter its username and password below and tap it again to read its exact stream addresses."
         internal const val NOTHING_FOUND =
             "No cameras found. Check you are on the same Wi-Fi as your cameras, or enter the URL yourself."
 

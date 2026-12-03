@@ -33,8 +33,11 @@ class NetworkCameraDiscoveryTest {
     @Test
     fun onvifCameraWithoutCredentialsAsksForThem() = runBlocking {
         FakeOnvifCamera().use { camera ->
-            val result = discovery.lookUpStreams(DiscoveredCamera("127.0.0.1", onvifUrl = camera.url), "", "")
-            assertEquals(StreamLookup.NeedsCredentials, result)
+            val found = DiscoveredCamera("127.0.0.1", brand = CameraBrand.Hikvision, onvifUrl = camera.url)
+            val result = discovery.lookUpStreams(found, "", "") as StreamLookup.NeedsCredentials
+            // The brand's usual address is filled in meanwhile, so the URL box is never left empty.
+            assertEquals("rtsp://127.0.0.1/Streaming/Channels/101", result.guess.mainUrl)
+            assertEquals("rtsp://127.0.0.1/Streaming/Channels/102", result.guess.subUrl)
         }
     }
 
@@ -42,7 +45,9 @@ class NetworkCameraDiscoveryTest {
     fun wrongPasswordIsReported() = runBlocking {
         FakeOnvifCamera().use { camera ->
             val result = discovery.lookUpStreams(DiscoveredCamera("127.0.0.1", onvifUrl = camera.url), "admin", "nope")
-            assertTrue(result is StreamLookup.Failed)
+                as StreamLookup.Found
+            assertEquals("rtsp://127.0.0.1/", result.streams.mainUrl)
+            assertTrue(result.note!!.contains("rejected"))
         }
     }
 
@@ -54,6 +59,24 @@ class NetworkCameraDiscoveryTest {
         assertEquals("rtsp://127.0.0.2:8554/h264Preview_01_main", result.streams.mainUrl)
         assertEquals("rtsp://127.0.0.2:8554/h264Preview_01_sub", result.streams.subUrl)
         assertEquals("Reolink", result.streams.name)
+    }
+
+    @Test
+    fun unexpectedOnvifErrorsStillFillInAnAddress() = runBlocking {
+        val broken = NetworkCameraDiscovery(network, onvifDevice = { _, _ -> throw IllegalStateException("parser quirk") })
+        val camera = DiscoveredCamera("10.0.0.9", brand = CameraBrand.Tapo, onvifUrl = "http://10.0.0.9:2020/onvif/device_service")
+        val result = broken.lookUpStreams(camera, "admin", "secret") as StreamLookup.Found
+        assertEquals("rtsp://10.0.0.9/stream1", result.streams.mainUrl)
+        assertEquals("rtsp://10.0.0.9/stream2", result.streams.subUrl)
+        assertTrue(result.note!!.contains("parser quirk"))
+    }
+
+    @Test
+    fun onvifCameraThatStopsAnsweringStillFillsInAnAddress() = runBlocking {
+        val camera = DiscoveredCamera("127.0.0.1", onvifUrl = "http://127.0.0.1:1/onvif/device_service")
+        val result = discovery.lookUpStreams(camera, "admin", "secret") as StreamLookup.Found
+        assertEquals("rtsp://127.0.0.1/", result.streams.mainUrl)
+        assertTrue(result.note != null)
     }
 
     @Test

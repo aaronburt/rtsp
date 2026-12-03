@@ -42,10 +42,17 @@ data class DiscoveredCamera(
 data class DiscoveredStreams(val mainUrl: String, val subUrl: String?, val name: String?)
 
 sealed interface StreamLookup {
-    data class Found(val streams: DiscoveredStreams) : StreamLookup
+    /**
+     * Stream URLs to fill in. [note] is set when they are a guess from the brand's usual paths because
+     * ONVIF could not be used, and says why.
+     */
+    data class Found(val streams: DiscoveredStreams, val note: String? = null) : StreamLookup
 
-    /** The camera needs a username and password before it will list its streams. */
-    data object NeedsCredentials : StreamLookup
+    /**
+     * The camera needs a username and password before it will list its streams. [guess] is filled in
+     * meanwhile, so the form is never left empty.
+     */
+    data class NeedsCredentials(val guess: DiscoveredStreams) : StreamLookup
 
     data class Failed(val reason: String) : StreamLookup
 }
@@ -105,21 +112,26 @@ class NetworkCameraDiscovery(
 
     override suspend fun lookUpStreams(camera: DiscoveredCamera, username: String, password: String): StreamLookup {
         val credentials = OnvifCredentials(username.trim(), password)
+        val guess = guessedStreams(camera)
         // A camera found only by the port scan may still speak ONVIF on the usual path.
         val onvifUrl = camera.onvifUrl ?: OnvifDevice.defaultDeviceUrl(camera.host)
-        val onvifResult = try {
+        return try {
             StreamLookup.Found(onvifStreams(onvifUrl, credentials, camera))
         } catch (e: CancellationException) {
             throw e
         } catch (e: OnvifException) {
             when {
-                e.kind == OnvifException.Kind.Unauthorized && credentials.isBlank -> StreamLookup.NeedsCredentials
-                e.kind == OnvifException.Kind.Unauthorized -> StreamLookup.Failed("The camera rejected that username or password.")
-                camera.onvifUrl != null && camera.rtspPort == null -> StreamLookup.Failed("Could not read the camera's streams: ${e.message}")
-                else -> null
+                e.kind == OnvifException.Kind.Unauthorized && credentials.isBlank -> StreamLookup.NeedsCredentials(guess)
+                e.kind == OnvifException.Kind.Unauthorized ->
+                    StreamLookup.Found(guess, "The camera rejected that username or password, so its usual stream address was filled in instead.")
+                camera.onvifUrl == null -> StreamLookup.Found(guess)
+                else -> StreamLookup.Found(guess, "Could not read the camera's streams over ONVIF (${e.message}), so its usual stream address was filled in instead.")
             }
+        } catch (e: Exception) {
+            // Anything else (an odd response, a platform quirk) still leaves the form with an address to edit.
+            val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            StreamLookup.Found(guess, "Could not read the camera's streams over ONVIF ($detail), so its usual stream address was filled in instead.")
         }
-        return onvifResult ?: guessedStreams(camera)
     }
 
     private suspend fun onvifStreams(url: String, credentials: OnvifCredentials, camera: DiscoveredCamera): DiscoveredStreams {
@@ -135,16 +147,14 @@ class NetworkCameraDiscovery(
     }
 
     /** Builds URLs from the brand's usual paths, or a bare address the user can finish themselves. */
-    private fun guessedStreams(camera: DiscoveredCamera): StreamLookup {
+    private fun guessedStreams(camera: DiscoveredCamera): DiscoveredStreams {
         val port = camera.rtspPort ?: 554
         val base = if (port == 554) "rtsp://${camera.host}" else "rtsp://${camera.host}:$port"
         val brand = camera.brand
-        return StreamLookup.Found(
-            DiscoveredStreams(
-                mainUrl = base + (brand?.mainPath ?: "/"),
-                subUrl = brand?.subPath?.let { base + it },
-                name = camera.name ?: brand?.label,
-            ),
+        return DiscoveredStreams(
+            mainUrl = base + (brand?.mainPath ?: "/"),
+            subUrl = brand?.subPath?.let { base + it },
+            name = camera.name ?: brand?.label,
         )
     }
 }
