@@ -15,8 +15,6 @@ import org.junit.Before
 import org.junit.Test
 import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.fixtures.Fixtures
-import uk.co.aaronburt.rtsp.player.ConnectionResult
-import uk.co.aaronburt.rtsp.player.Media3ConnectionTester
 import uk.co.aaronburt.rtsp.ui.playback.mediaSource
 
 /**
@@ -117,9 +115,10 @@ class RecorderFixtureInstrumentedTest {
 
         // MediaMTX ignores the start time and serves the live test pattern, which is enough to show the
         // URL, credentials and RTSP session work; the start time itself is covered by unit tests.
-        val url = (source as PlaybackSource.Rtsp).url
-        val result = Media3ConnectionTester(instrumentation.targetContext).test(Camera("playback", "Playback", url))
-        assertEquals(ConnectionResult.Available, result)
+        val current = play(source!!)
+        waitFor("the $type playback URL to play", 20_000) {
+            current.playbackState == Player.STATE_READY && current.isPlaying && current.currentPosition > 1_000
+        }
     }
 
     private fun play(source: PlaybackSource): ExoPlayer {
