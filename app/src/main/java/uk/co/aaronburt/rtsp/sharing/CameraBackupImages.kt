@@ -36,7 +36,9 @@ object CameraBackupImages {
         val pixels = IntArray(matrix.width * matrix.height) { i ->
             if (matrix[i % matrix.width, i / matrix.width]) Color.BLACK else Color.WHITE
         }
-        val bitmap = Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.ARGB_8888)
+        // createBitmap(pixels, ...) is immutable, and the icon is drawn on top.
+        val bitmap = Bitmap.createBitmap(matrix.width, matrix.height, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(pixels, 0, matrix.width, 0, 0, matrix.width, matrix.height)
         if (context != null) drawIcon(context, bitmap)
         return bitmap
     }
