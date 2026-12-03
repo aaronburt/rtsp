@@ -72,7 +72,7 @@ class OnvifPtzConnector(
     }
 
     companion object {
-        val DEFAULT_PORTS = listOf(80, 8899, 2020, 8000, 8080)
+        val DEFAULT_PORTS = OnvifDevice.COMMON_PORTS
     }
 }
 

@@ -18,7 +18,7 @@ enum class CameraBrand(
         listOf("dahua", "amcrest", "lorex", "imou"),
     ),
     Reolink("Reolink", "/h264Preview_01_main", "/h264Preview_01_sub", listOf("reolink")),
-    Tapo("TP-Link Tapo", "/stream1", "/stream2", listOf("tapo", "tplink", "vigi")),
+    Tapo("TP-Link Tapo", "/stream1", "/stream2", listOf("tapo", "tplink", "tpipc", "vigi")),
     Uniview("Uniview", "/unicast/c1/s0/live", "/unicast/c1/s1/live", listOf("uniview", "unv")),
     Axis("Axis", "/axis-media/media.amp", null, listOf("axis")),
     Foscam("Foscam", "/videoMain", "/videoSub", listOf("foscam")),

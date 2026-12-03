@@ -62,8 +62,17 @@ class OnvifDevice(
      */
     suspend fun syncClock() {
         val body = runCatching { soap.call(deviceUrl, "<tds:GetSystemDateAndTime/>", authenticate = false) }.getOrNull()
-        val cameraTime = body?.let(OnvifParsers::systemDateTime) ?: return
-        soap.clockOffset = Duration.between(now(), cameraTime)
+            ?: return
+        val ourTime = now()
+        val utc = OnvifParsers.systemDateTime(body)?.let { Duration.between(ourTime, it) }
+        // Tapo and some other cameras check the token against their local time, read as if it were UTC.
+        val local = OnvifParsers.localDateTime(body)?.let { Duration.between(ourTime, it) }
+        val candidates = listOfNotNull(utc, local).ifEmpty { listOf(Duration.ZERO) }
+        val distinct = candidates.fold(emptyList<Duration>()) { kept, offset ->
+            if (kept.any { it.minus(offset).abs() < CLOCK_TOLERANCE }) kept else kept + offset
+        }
+        soap.clockOffset = distinct.first()
+        soap.alternativeClockOffsets = distinct.drop(1)
     }
 
     suspend fun deviceInformation(): OnvifDeviceInfo =
@@ -100,6 +109,12 @@ class OnvifDevice(
     }
 
     companion object {
+        /** Offsets closer than this are treated as the same: cameras accept a few minutes of drift. */
+        private val CLOCK_TOLERANCE: Duration = Duration.ofMinutes(2)
+
+        /** Ports ONVIF services usually listen on: 80, Dahua's 8899, Tapo's 2020, Reolink's 8000 and 8080. */
+        val COMMON_PORTS = listOf(80, 8899, 2020, 8000, 8080)
+
         /** The usual device service path, for cameras found without WS-Discovery. */
         fun defaultDeviceUrl(host: String, port: Int = 80): String =
             if (port == 80) "http://$host/onvif/device_service" else "http://$host:$port/onvif/device_service"
@@ -131,8 +146,13 @@ class OnvifDevice(
 
 /** Parsers for ONVIF response bodies, kept separate so they can be tested against captured responses. */
 object OnvifParsers {
-    fun systemDateTime(body: Element): Instant? {
-        val utc = body.descendant("UTCDateTime") ?: return null
+    fun systemDateTime(body: Element): Instant? = dateTime(body, "UTCDateTime")
+
+    /** The camera's LocalDateTime, read as if it were UTC, for cameras that check tokens against it. */
+    fun localDateTime(body: Element): Instant? = dateTime(body, "LocalDateTime")
+
+    private fun dateTime(body: Element, element: String): Instant? {
+        val utc = body.descendant(element) ?: return null
         val date = utc.child("Date") ?: return null
         val time = utc.child("Time") ?: return null
         return runCatching {
