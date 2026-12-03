@@ -1,7 +1,6 @@
 package uk.co.aaronburt.rtsp.recording
 
 import androidx.media3.common.Format
-import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
@@ -15,8 +14,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import uk.co.aaronburt.rtsp.player.VideoSampleTap
 
 /**
- * Records the compressed video samples of the streams that are already being played,
- * without a second camera connection and without re-encoding.
+ * Writes the compressed video samples of a stream straight into MP4 files, without re-encoding.
+ * [RecordingService] owns the stream connection; this class only turns its samples into files.
+ *
+ * When the stream drops, the file so far is saved and recording carries on in a new file once the
+ * stream is back, until [stop] is called.
  */
 class StreamRecorder(
     private val store: RecordingStore,
@@ -37,7 +39,12 @@ class StreamRecorder(
 
     override fun stop(cameraId: String) = tap(cameraId).cancel()
 
-    override fun tapFor(cameraId: String): VideoSampleTap = tap(cameraId)
+    fun reportError(cameraId: String, message: String) {
+        mutableErrors.tryEmit(RecordingError(cameraId, message))
+    }
+
+    /** The tap to attach to the player that feeds the recording of [cameraId]. */
+    fun tapFor(cameraId: String): VideoSampleTap = tap(cameraId)
 
     private fun tap(cameraId: String): CameraTap = taps.getOrPut(cameraId) { CameraTap(cameraId) }
 
@@ -51,7 +58,7 @@ class StreamRecorder(
         // Only touched on the executor.
         private var format: Format? = null
         private var title = ""
-        private var file: File? = null
+        private var pending: PendingRecording? = null
         private var writer: RecordingWriter? = null
 
         fun request(title: String) {
@@ -77,10 +84,10 @@ class StreamRecorder(
         }
 
         override fun onStopped() {
-            wanted = false
             executor.execute {
                 format = null
-                finish()
+                // Keep what was recorded. If recording is still wanted, the next key frame starts a new file.
+                finish(after = if (wanted) RecordingStatus.Waiting else RecordingStatus.Idle)
             }
         }
 
@@ -92,7 +99,7 @@ class StreamRecorder(
                     val current = format ?: return
                     val startedAt = clock()
                     val target = store.create(title, startedAt)
-                    file = target
+                    pending = target
                     writer = writerFactory.open(target, current)
                     mutableStatus.value = RecordingStatus.Active(startedAt)
                 }
@@ -104,11 +111,11 @@ class StreamRecorder(
             }
         }
 
-        private fun finish() {
-            val target = file
+        private fun finish(after: RecordingStatus = RecordingStatus.Idle) {
+            val target = pending
             val open = writer
             writer = null
-            file = null
+            pending = null
             try {
                 open?.close()
                 target?.let(store::commit)
@@ -116,15 +123,15 @@ class StreamRecorder(
                 target?.let(store::discard)
                 mutableErrors.tryEmit(RecordingError(cameraId, e.message ?: "Could not save recording"))
             } finally {
-                mutableStatus.value = RecordingStatus.Idle
+                mutableStatus.value = after
             }
         }
 
         private fun abort() {
-            val target = file
+            val target = pending
             val open = writer
             writer = null
-            file = null
+            pending = null
             runCatching { open?.close() }
             target?.let(store::discard)
             mutableStatus.value = RecordingStatus.Idle

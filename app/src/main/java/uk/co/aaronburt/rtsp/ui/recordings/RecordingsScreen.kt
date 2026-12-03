@@ -32,16 +32,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uk.co.aaronburt.rtsp.R
 import uk.co.aaronburt.rtsp.recording.Recording
+import uk.co.aaronburt.rtsp.recording.RecordingFolder
 
 @Composable
 fun RecordingsScreen(viewModel: RecordingsViewModel, modifier: Modifier = Modifier) {
     val recordings by viewModel.recordings.collectAsStateWithLifecycle()
+    val folder by viewModel.folder.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<Recording?>(null) }
 
@@ -52,6 +53,16 @@ fun RecordingsScreen(viewModel: RecordingsViewModel, modifier: Modifier = Modifi
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(text = stringResource(R.string.nav_recordings), style = MaterialTheme.typography.headlineMedium)
+        (folder as? RecordingFolder.Picked)?.takeIf { !it.accessible }?.let { lost ->
+            Text(
+                text = stringResource(
+                    R.string.recording_folder_lost_list,
+                    lost.name ?: stringResource(R.string.recording_folder_unknown),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         if (recordings.isEmpty()) {
             Text(
                 text = stringResource(R.string.recordings_empty),
@@ -64,8 +75,7 @@ fun RecordingsScreen(viewModel: RecordingsViewModel, modifier: Modifier = Modifi
                     RecordingRow(
                         recording = recording,
                         onPlay = {
-                            val file = viewModel.fileFor(recording) ?: return@RecordingRow
-                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.recordings", file)
+                            val uri = viewModel.uriFor(recording) ?: return@RecordingRow
                             val intent = Intent(Intent.ACTION_VIEW)
                                 .setDataAndType(uri, "video/mp4")
                                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

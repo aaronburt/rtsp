@@ -7,8 +7,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.muxer.BufferInfo
 import androidx.media3.muxer.Mp4Muxer
 import java.io.Closeable
-import java.io.File
-import java.io.FileOutputStream
 import java.nio.ByteBuffer
 
 interface RecordingWriter : Closeable {
@@ -16,12 +14,12 @@ interface RecordingWriter : Closeable {
 }
 
 fun interface RecordingWriterFactory {
-    fun open(file: File, format: Format): RecordingWriter
+    fun open(target: PendingRecording, format: Format): RecordingWriter
 }
 
 @OptIn(UnstableApi::class)
-class Mp4RecordingWriter(file: File, format: Format) : RecordingWriter {
-    private val stream = FileOutputStream(file)
+class Mp4RecordingWriter(target: PendingRecording, format: Format) : RecordingWriter {
+    private val stream = target.open()
     private val muxer: Mp4Muxer
     private val track: Int
     private var originUs = Long.MIN_VALUE
@@ -54,6 +52,6 @@ class Mp4RecordingWriter(file: File, format: Format) : RecordingWriter {
     }
 
     companion object {
-        val Factory = RecordingWriterFactory { file, format -> Mp4RecordingWriter(file, format) }
+        val Factory = RecordingWriterFactory { target, format -> Mp4RecordingWriter(target, format) }
     }
 }

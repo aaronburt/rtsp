@@ -2,7 +2,13 @@ package uk.co.aaronburt.rtsp.ui.live
 
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
@@ -197,10 +204,11 @@ fun LiveScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (allowRecording || state.recording) {
+                    val toggleRecording = rememberRecordingToggle(recording = state.recording, toggle = viewModel::toggleRecording)
                     RecordButton(
                         recording = state.recording,
                         seconds = state.recordingSeconds,
-                        onClick = viewModel::toggleRecording,
+                        onClick = toggleRecording,
                     )
                 }
                 state.recordingError?.let { message ->
@@ -460,6 +468,22 @@ private fun DetailLine(label: String, value: String) {
             modifier = Modifier.padding(end = 4.dp),
         )
         Text(text = value, style = MonoSmall)
+    }
+}
+
+/**
+ * Recording carries on in the background with a notification to stop it. On Android 13 and later that
+ * notification needs permission, so starting a recording asks for it once. Recording starts either way.
+ */
+@Composable
+private fun rememberRecordingToggle(recording: Boolean, toggle: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val currentToggle by rememberUpdatedState(toggle)
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { currentToggle() }
+    return {
+        val needsPermission = !recording && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (needsPermission) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else currentToggle()
     }
 }
 

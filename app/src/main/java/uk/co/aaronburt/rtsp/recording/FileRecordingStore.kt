@@ -1,24 +1,26 @@
 package uk.co.aaronburt.rtsp.recording
 
+import android.net.Uri
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.io.FileOutputStream
+import java.io.IOException
 
-private const val EXTENSION = ".mp4"
 private const val PARTIAL_SUFFIX = ".part"
-private val unsafeChars = Regex("[^A-Za-z0-9 _-]+")
-private val namePattern = Regex("^(.*)_\\d{8}_\\d{6}$")
 
-class FileRecordingStore(private val directory: File) : RecordingStore {
+/** Recordings kept in the app's own storage, the default when no folder has been chosen. */
+class FileRecordingStore(
+    private val directory: File,
+    private val toUri: (File) -> Uri = Uri::fromFile,
+) : RecordingStore {
 
     override fun list(): List<Recording> {
-        val files = directory.listFiles { file -> file.isFile && file.name.endsWith(EXTENSION) } ?: return emptyList()
+        val files = directory.listFiles { file -> file.isFile && file.name.endsWith(RECORDING_EXTENSION) }
+            ?: return emptyList()
         return files
             .map { file ->
                 Recording(
                     id = file.name,
-                    title = titleOf(file.name.removeSuffix(EXTENSION)),
+                    title = recordingTitle(file.name),
                     modifiedMs = file.lastModified(),
                     sizeBytes = file.length(),
                 )
@@ -26,37 +28,40 @@ class FileRecordingStore(private val directory: File) : RecordingStore {
             .sortedByDescending { it.modifiedMs }
     }
 
-    override fun file(id: String): File? {
-        if (id != File(id).name || !id.endsWith(EXTENSION)) return null
+    fun file(id: String): File? {
+        if (id != File(id).name || !id.endsWith(RECORDING_EXTENSION)) return null
         return File(directory, id).takeIf { it.isFile }
     }
 
+    override fun uri(id: String): Uri? = file(id)?.let(toUri)
+
     override fun delete(id: String): Boolean = file(id)?.delete() ?: false
 
-    override fun create(title: String, startedAtMs: Long): File {
-        directory.mkdirs()
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(startedAtMs))
-        val safe = title.replace(unsafeChars, "_").trim('_', ' ').ifEmpty { "camera" }
-        var candidate = File(directory, "${safe}_$stamp$EXTENSION$PARTIAL_SUFFIX")
+    override fun create(title: String, startedAtMs: Long): PendingRecording {
+        if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Could not create the recordings folder")
+        val base = recordingBaseName(title, startedAtMs)
+        var candidate = File(directory, "$base$RECORDING_EXTENSION$PARTIAL_SUFFIX")
         var suffix = 1
         while (candidate.exists() || File(directory, candidate.name.removeSuffix(PARTIAL_SUFFIX)).exists()) {
-            candidate = File(directory, "${safe}_$stamp-${suffix++}$EXTENSION$PARTIAL_SUFFIX")
+            candidate = File(directory, "$base-${suffix++}$RECORDING_EXTENSION$PARTIAL_SUFFIX")
         }
-        return candidate
+        return PartialFile(candidate)
     }
 
-    override fun commit(partial: File) {
+    override fun commit(pending: PendingRecording) {
+        val partial = (pending as PartialFile).file
         val target = File(partial.parentFile, partial.name.removeSuffix(PARTIAL_SUFFIX))
         if (!partial.renameTo(target)) {
             partial.delete()
-            throw java.io.IOException("Could not save recording")
+            throw IOException("Could not save recording")
         }
     }
 
-    override fun discard(partial: File) {
-        partial.delete()
+    override fun discard(pending: PendingRecording) {
+        (pending as PartialFile).file.delete()
     }
 
-    private fun titleOf(name: String): String =
-        (namePattern.matchEntire(name)?.groupValues?.get(1) ?: name).replace('_', ' ')
+    private class PartialFile(val file: File) : PendingRecording {
+        override fun open(): FileOutputStream = FileOutputStream(file)
+    }
 }
