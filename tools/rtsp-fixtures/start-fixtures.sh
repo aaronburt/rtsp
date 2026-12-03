@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# Starts the local RTSP fixtures described in docs/verification-0.4.0.md and waits until each one
-# answers. Used by the Device tests workflow; also works on a Linux or macOS machine with mediamtx,
+# Starts the local test servers (see docs/TESTING.md) and waits until each one answers: the RTSP
+# fixtures from docs/verification-0.4.0.md, a fake ONVIF camera and a fake XMEye recorder. Used by the Device tests workflow; also works on a Linux or macOS machine with mediamtx,
 # ffmpeg (with libx264) and Python 3 on the PATH.
 #
 #   tools/rtsp-fixtures/start-fixtures.sh [log-dir]
+#
+# FIXTURE_DEVICE_HOST is the address the fake ONVIF camera advertises in WS-Discovery replies, which
+# must be one the app can reach: 10.0.2.2 for the Android emulator (the default), or this machine's
+# LAN address for a phone.
 #
 # Every process runs in the background and logs to log-dir (default: build/fixture-logs). Their PIDs
 # are written to log-dir/pids so stop-fixtures.sh can end them.
@@ -12,6 +16,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 FIXTURES="$ROOT/tools/rtsp-fixtures"
 LOGS=${1:-"$ROOT/build/fixture-logs"}
+DEVICE_HOST=${FIXTURE_DEVICE_HOST:-10.0.2.2}
 mkdir -p "$LOGS"
 : > "$LOGS/pids"
 
@@ -50,7 +55,11 @@ wait_for_port 28554
 publish 18554
 publish 28554
 start freeze-proxy python3 "$FIXTURES/freeze_proxy.py"
+start fake-onvif python3 "$FIXTURES/fake_onvif.py" --host "$DEVICE_HOST"
+start fake-xmeye python3 "$FIXTURES/fake_xmeye.py"
 wait_for_port 38554
+wait_for_port 8080
+wait_for_port 34567
 
 # Wait for both publishers, so the first test does not race the first key frame.
 for port in 18554 28554; do

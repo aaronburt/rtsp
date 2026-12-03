@@ -28,4 +28,5 @@ adb -s "$SERIAL" shell input keyevent 82
 "$ROOT/gradlew" -p "$ROOT" connectedGithubDebugAndroidTest \
     -Pandroid.testInstrumentationRunnerArguments.rtspTestHost=10.0.2.2 \
     -Pandroid.testInstrumentationRunnerArguments.rtspTestUdpPort=48554 \
+    -Pandroid.testInstrumentationRunnerArguments.fakeDevices=true \
     "$@"
