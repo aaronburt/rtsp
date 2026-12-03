@@ -1,6 +1,7 @@
 package uk.co.aaronburt.rtsp.ui.live
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Intent
 import android.content.res.Configuration
@@ -138,8 +139,11 @@ class LiveToolsInstrumentedTest {
         assertEquals(false, engine.running)
     }
 
+    // The same action and category as the intent the rule launched with: MainActivity keeps the newest
+    // intent (setIntent in onNewIntent), and ActivityScenario stops tracking an activity whose intent no
+    // longer matches its own, so closing the scenario would then wait forever for DESTROYED.
     private fun returnToApp() {
-        context.startActivity(Intent(context, MainActivity::class.java)
+        context.startActivity(Intent.makeMainActivity(ComponentName(context, MainActivity::class.java))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }
 
