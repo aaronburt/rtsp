@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import uk.co.aaronburt.rtsp.discovery.CameraDiscovery
 import uk.co.aaronburt.rtsp.discovery.NoCameraDiscovery
+import uk.co.aaronburt.rtsp.playback.NoPlayback
+import uk.co.aaronburt.rtsp.playback.PlaybackBackendProvider
 import uk.co.aaronburt.rtsp.recording.NoRecordingController
 import uk.co.aaronburt.rtsp.security.AppLock
 import uk.co.aaronburt.rtsp.security.InMemoryAppLockStore
@@ -36,6 +38,7 @@ class AppContainer(
     val streamDefaults: StreamDefaultsPreferences = InMemoryStreamDefaultsPreferences(),
     val appLock: AppLock = AppLock(InMemoryAppLockStore()),
     val cameraDiscovery: CameraDiscovery = NoCameraDiscovery,
+    val playbackBackends: PlaybackBackendProvider = NoPlayback,
 ) {
     val cameraRepository: CameraRepository = SnapshotPruningRepository(repository, snapshotStore)
 

@@ -35,6 +35,9 @@ class PersistentCameraRepository(
                 autoReconnect = camera.autoReconnect,
                 startMuted = camera.startMuted,
                 favourite = camera.favourite,
+                recorderType = camera.recorderType,
+                recorderChannel = camera.recorderChannel,
+                recorderPort = camera.recorderPort,
             ),
         )
     }
@@ -59,5 +62,8 @@ class PersistentCameraRepository(
         autoReconnect = camera.autoReconnect,
         startMuted = camera.startMuted,
         favourite = camera.favourite,
+        recorderType = camera.recorderType,
+        recorderChannel = camera.recorderChannel,
+        recorderPort = camera.recorderPort,
     )
 }

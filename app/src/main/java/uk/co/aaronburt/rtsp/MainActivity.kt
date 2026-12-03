@@ -27,6 +27,7 @@ import uk.co.aaronburt.rtsp.ui.RtspApp
 import uk.co.aaronburt.rtsp.ui.components.LocalSnapshotRecorder
 import uk.co.aaronburt.rtsp.ui.components.LocalSnapshotStore
 import uk.co.aaronburt.rtsp.ui.live.Media3PlayerSlot
+import uk.co.aaronburt.rtsp.ui.playback.Media3PlaybackVideo
 import uk.co.aaronburt.rtsp.ui.live.ActivityPictureInPicture
 import uk.co.aaronburt.rtsp.ui.live.LocalPictureInPicture
 import uk.co.aaronburt.rtsp.ui.theme.RtspTheme
@@ -87,6 +88,7 @@ class MainActivity : FragmentActivity() {
                                 RtspApp(
                                     container = container,
                                     playerSlot = Media3PlayerSlot,
+                                    playbackVideo = Media3PlaybackVideo,
                                     openCamera = openCameraRequest,
                                     onOpenCameraHandled = { handled ->
                                         if (openCameraRequest == handled) openCameraRequest = null

@@ -221,4 +221,37 @@
     <string name="app_lock_locked_body">Unlock with your fingerprint, face or screen lock to see your cameras.</string>
     <string name="app_lock_unlock">Unlock</string>
     <string name="app_lock_prompt_title">Unlock RTSP</string>
+    <!-- DVR playback (#10) -->
+    <string name="recorder_section_title">Recorder playback</string>
+    <string name="recorder_section_hint">How the app plays back footage your DVR or NVR has recorded. Auto works it out from the stream URL.</string>
+    <string name="recorder_type">Recorder type</string>
+    <string name="recorder_type_auto">Auto</string>
+    <string name="recorder_type_xmeye">XMEye / Xiongmai (Floureon and others)</string>
+    <string name="recorder_type_hikvision">Hikvision</string>
+    <string name="recorder_type_dahua">Dahua</string>
+    <string name="recorder_type_off">Off</string>
+    <string name="recorder_channel">Channel</string>
+    <string name="recorder_channel_hint">Blank uses the channel in the URL</string>
+    <string name="recorder_channel_invalid">Enter a channel from 1 to 256</string>
+    <string name="recorder_port">Playback port</string>
+    <string name="recorder_port_hint">Blank uses the default (34567 for XMEye)</string>
+    <string name="recorder_port_invalid">Enter a port from 1 to 65535</string>
+    <string name="action_playback">Playback</string>
+    <string name="playback_title">Playback</string>
+    <string name="playback_previous_day">Previous day</string>
+    <string name="playback_next_day">Next day</string>
+    <string name="playback_loading">Finding recordings…</string>
+    <string name="playback_none">No recordings on this day.</string>
+    <string name="playback_no_search">This recorder type can\'t list its recordings yet. Tap the timeline to play from that time.</string>
+    <string name="playback_timeline_day">Day</string>
+    <string name="playback_timeline_hour">Hour from %1$s</string>
+    <string name="playback_play">Play</string>
+    <string name="playback_pause">Pause</string>
+    <string name="playback_back_30">Back 30 seconds</string>
+    <string name="playback_forward_30">Forward 30 seconds</string>
+    <string name="playback_live">Live</string>
+    <string name="playback_retry">Try again</string>
+    <string name="playback_pick_time">Tap the timeline or a recording to start.</string>
+    <string name="playback_settings">Recorder settings</string>
+    <string name="playback_ended">End of recordings for this day.</string>
 </resources>

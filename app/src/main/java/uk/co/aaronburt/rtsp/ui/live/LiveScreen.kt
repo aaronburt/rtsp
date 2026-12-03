@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uk.co.aaronburt.rtsp.R
 import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.data.displayUrl
+import uk.co.aaronburt.rtsp.playback.RecorderType
 import uk.co.aaronburt.rtsp.player.StreamQuality
 import uk.co.aaronburt.rtsp.player.StreamStatus
 import uk.co.aaronburt.rtsp.player.StreamDetails
@@ -95,6 +96,7 @@ fun LiveScreen(
     allowRecording: Boolean,
     pinchToZoom: Boolean,
     modifier: Modifier = Modifier,
+    onPlayback: ((String) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val camera = state.camera
@@ -232,6 +234,15 @@ fun LiveScreen(
                         enabled = true,
                         onClick = viewModel::toggleMuted,
                         modifier = Modifier.weight(1f),
+                    )
+                }
+                if (onPlayback != null && camera.recorderType != RecorderType.Off) {
+                    ActionButton(
+                        icon = R.drawable.ic_history,
+                        label = stringResource(R.string.action_playback),
+                        enabled = true,
+                        onClick = { onPlayback(camera.id) },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 if (pictureInPicture.supported) {

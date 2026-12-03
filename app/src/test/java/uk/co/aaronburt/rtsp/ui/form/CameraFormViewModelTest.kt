@@ -94,4 +94,27 @@ class CameraFormViewModelTest {
         assertTrue(form.save())
         assertEquals(null, repository.cameras.value.single().subUrl)
     }
+
+    @Test
+    fun savesRecorderPlaybackSettings() {
+        val repository = FakeCameraRepository(emptyList())
+        val form = CameraFormViewModel(null, repository)
+        form.setName("Drive")
+        form.setUrl("rtsp://192.168.9.153:554/user=admin&password=x&channel=1&stream=0.sdp")
+        form.setRecorderType(uk.co.aaronburt.rtsp.playback.RecorderType.Xmeye)
+        form.setRecorderChannel("2a")
+        form.setRecorderPort("34567")
+        assertTrue(form.save())
+        val saved = repository.cameras.value.single()
+        assertEquals(uk.co.aaronburt.rtsp.playback.RecorderType.Xmeye, saved.recorderType)
+        assertEquals(2, saved.recorderChannel)
+        assertEquals(34567, saved.recorderPort)
+    }
+
+    @Test
+    fun rejectsOutOfRangeRecorderSettings() {
+        assertTrue(validateForm("Cam", "rtsp://host/s", recorderChannel = "0").recorderChannelInvalid)
+        assertTrue(validateForm("Cam", "rtsp://host/s", recorderPort = "70000").recorderPortInvalid)
+        assertFalse(validateForm("Cam", "rtsp://host/s", recorderChannel = "", recorderPort = "").any)
+    }
 }

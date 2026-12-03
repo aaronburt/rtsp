@@ -1,5 +1,7 @@
 package uk.co.aaronburt.rtsp.data
 
+import uk.co.aaronburt.rtsp.playback.RecorderType
+
 enum class Transport { Auto, Tcp, Udp }
 enum class CameraConnectionStatus { Unknown, Checking, Online, Offline }
 
@@ -20,4 +22,10 @@ data class Camera(
     val lastFrameAt: String? = null,
     val connectionStatus: CameraConnectionStatus = if (online) CameraConnectionStatus.Online else CameraConnectionStatus.Offline,
     val connectionError: String? = null,
+    /** How recordings are played back; see [RecorderType]. */
+    val recorderType: RecorderType = RecorderType.Auto,
+    /** The recorder channel (1-based) when it cannot be read from [url]. */
+    val recorderChannel: Int? = null,
+    /** The recorder's playback port when it is not the brand's default. */
+    val recorderPort: Int? = null,
 )

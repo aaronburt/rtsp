@@ -252,6 +252,13 @@ fun CameraFormScreen(
                     )
                 }
             }
+
+            RecorderSection(
+                state = state,
+                onType = viewModel::setRecorderType,
+                onChannel = viewModel::setRecorderChannel,
+                onPort = viewModel::setRecorderPort,
+            )
         }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
