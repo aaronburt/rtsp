@@ -25,4 +25,11 @@ authInternalUsers:
 paths:
   camera:
   missing:
+  # Recorder playback URLs (RtspUrlBackend) replay the live test pattern; MediaMTX ignores the query.
+  Streaming/tracks/101:
+    source: rtsp://viewer:streamtest@127.0.0.1:18554/camera
+    sourceOnDemand: true
+  cam/playback:
+    source: rtsp://viewer:streamtest@127.0.0.1:18554/camera
+    sourceOnDemand: true
 moq: false

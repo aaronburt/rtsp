@@ -1,7 +1,8 @@
 name: Device tests
 
 # Runs the instrumented tests (app/src/androidTest) in an Android emulator against local test
-# servers: the RTSP fixtures in tools/rtsp-fixtures. Kept apart from Build so a slow emulator never
+# servers: the RTSP fixtures, a fake ONVIF camera and a fake XMEye recorder, all in
+# tools/rtsp-fixtures (see docs/TESTING.md). Kept apart from Build so a slow emulator never
 # holds up the unit tests, lint or a release.
 
 on:

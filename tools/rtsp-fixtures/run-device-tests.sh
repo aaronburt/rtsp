@@ -29,6 +29,7 @@ status=0
 "$ROOT/gradlew" -p "$ROOT" connectedGithubDebugAndroidTest \
     -Pandroid.testInstrumentationRunnerArguments.rtspTestHost=10.0.2.2 \
     -Pandroid.testInstrumentationRunnerArguments.rtspTestUdpPort=48554 \
+    -Pandroid.testInstrumentationRunnerArguments.fakeDevices=true \
     "$@" || status=$?
 
 if [ "$status" != 0 ]; then
