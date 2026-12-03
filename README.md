@@ -24,6 +24,7 @@
 
 - Add any `rtsp://` endpoint with optional sub stream URL, username and password
 - Find cameras on your Wi-Fi from Add camera: ONVIF discovery reads their main and sub stream URLs with your username and password, and a scan for RTSP ports finds cameras without ONVIF. Scans only run when you tap Scan
+- Pan, tilt and zoom for ONVIF PTZ cameras: a joystick, hold-to-zoom buttons and the camera's presets appear on the live view when the camera supports them
 - Passwords are encrypted on the device with the Android Keystore
 - Optional app lock with your fingerprint, face or screen lock, locking immediately or after 1 or 5 minutes away, and hiding camera feeds from the recent apps screen
 - TCP, UDP or automatic transport and adjustable latency

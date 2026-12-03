@@ -254,4 +254,15 @@
     <string name="playback_pick_time">Tap the timeline or a recording to start.</string>
     <string name="playback_settings">Recorder settings</string>
     <string name="playback_ended">End of recordings for this day.</string>
+
+    <!-- PTZ controls (#29) -->
+    <string name="ptz_title">Pan, tilt and zoom</string>
+    <string name="ptz_joystick">Pan and tilt joystick. Drag to move the camera.</string>
+    <string name="ptz_pan_left">Pan left</string>
+    <string name="ptz_pan_right">Pan right</string>
+    <string name="ptz_tilt_up">Tilt up</string>
+    <string name="ptz_tilt_down">Tilt down</string>
+    <string name="ptz_zoom_in">Zoom in</string>
+    <string name="ptz_zoom_out">Zoom out</string>
+    <string name="ptz_failed">PTZ failed: %1$s</string>
 </resources>

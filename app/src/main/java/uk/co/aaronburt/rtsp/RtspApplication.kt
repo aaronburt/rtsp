@@ -15,6 +15,7 @@ import uk.co.aaronburt.rtsp.discovery.AndroidLocalNetwork
 import uk.co.aaronburt.rtsp.discovery.NetworkCameraDiscovery
 import uk.co.aaronburt.rtsp.player.Media3ConnectionTester
 import uk.co.aaronburt.rtsp.player.StreamQuality
+import uk.co.aaronburt.rtsp.ptz.OnvifPtzConnector
 import androidx.core.content.FileProvider
 import uk.co.aaronburt.rtsp.recording.BackgroundRecordingController
 import uk.co.aaronburt.rtsp.recording.DocumentTreeRecordingStore
@@ -77,6 +78,7 @@ class RtspApplication : Application() {
             appLock = AppLock(SharedAppLockStore.create(this)),
             cameraDiscovery = NetworkCameraDiscovery(AndroidLocalNetwork(this)),
             playbackBackends = PlaybackBackends(),
+            ptzConnector = OnvifPtzConnector(),
         )
         Updater.start(this)
         startWidgetUpdates()
