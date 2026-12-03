@@ -2,6 +2,7 @@ package uk.co.aaronburt.rtsp.ptz
 
 import kotlinx.coroutines.CancellationException
 import uk.co.aaronburt.rtsp.data.Camera
+import uk.co.aaronburt.rtsp.data.splitCredentials
 import uk.co.aaronburt.rtsp.discovery.onvif.OnvifCredentials
 import uk.co.aaronburt.rtsp.discovery.onvif.OnvifDevice
 import uk.co.aaronburt.rtsp.discovery.onvif.OnvifException
@@ -44,9 +45,11 @@ class OnvifPtzConnector(
 ) : PtzConnector {
     override suspend fun connect(camera: Camera): PtzController? {
         val address = RecorderAddress.parse(camera.url) ?: return null
+        // Logins can be saved separately, in the URL's user info, or XMEye-style in its path.
+        val userInfo = splitCredentials(camera.url)
         val credentials = OnvifCredentials(
-            camera.username.ifEmpty { address.username.orEmpty() },
-            camera.password.ifEmpty { address.password.orEmpty() },
+            camera.username.ifEmpty { userInfo.username ?: address.username.orEmpty() },
+            camera.password.ifEmpty { userInfo.password ?: address.password.orEmpty() },
         )
         for (port in ports) {
             val onvif = device(OnvifDevice.defaultDeviceUrl(address.host, port), credentials)
