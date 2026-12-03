@@ -46,6 +46,8 @@
 
 Download the latest APK from [GitHub Releases](https://github.com/aaronburt/rtsp/releases/latest) and install it. Requires Android 8.0 or newer. The app checks GitHub Releases for new versions and can download and install updates itself.
 
+Versions are MAJOR.MINOR, starting at 1.0, and every merged pull request ships as the next minor version. See [Versioning and releases](docs/RELEASING.md).
+
 ## Google Play Protect warning
 
 Since 0.7.x, Google Play Protect may show "Harmful app blocked" or "This app may be harmful" when you install the APK. This is believed to be a false positive. Nothing that Play Protect typically flags has changed since 0.6.0: the permissions, the dependencies and the signing key are the same. The app is a small open-source viewer with no accounts and no cloud service, and Play Protect often flags new or rarely installed sideloaded APKs that it has not seen before.
