@@ -69,6 +69,11 @@ enum class GridLayout(val columns: Int, val rows: Int, val label: String) {
     Single(1, 1, "1"),
     Quad(2, 2, "2×2"),
     Six(3, 2, "2×3"),
+    Nine(3, 3, "3×3"),
+    ;
+
+    /** Nine full-resolution decoders exceed what most phones can run at once, so 3×3 always uses sub streams. */
+    val allowsMainStream: Boolean get() = this != Nine
 }
 
 @Composable
@@ -84,6 +89,7 @@ fun MultiviewScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var layoutIndex by rememberSaveable { mutableIntStateOf(GridLayout.Quad.ordinal) }
     val layout = GridLayout.entries[layoutIndex]
+    val quality = if (useMainStream && layout.allowsMainStream) StreamQuality.Main else StreamQuality.Sub
     val clock = rememberClock(enabled = showClock)
     LandscapeLockEffect()
     ImmersiveEffect(enabled = true)
@@ -105,7 +111,7 @@ fun MultiviewScreen(
                                 key(camera.id) {
                                     MultiviewTile(
                                         camera = camera,
-                                        quality = if (useMainStream) StreamQuality.Main else StreamQuality.Sub,
+                                        quality = quality,
                                         playerSlot = playerSlot,
                                         onOpen = { onOpenCamera(camera.id) },
                                         onRetry = { viewModel.retry(camera.id) },
