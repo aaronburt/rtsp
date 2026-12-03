@@ -33,6 +33,8 @@ import kotlinx.coroutines.delay
 import uk.co.aaronburt.rtsp.playback.PlaybackSource
 import uk.co.aaronburt.rtsp.playback.xmeye.DvripDataSource
 import uk.co.aaronburt.rtsp.playback.xmeye.XmFrameExtractor
+import uk.co.aaronburt.rtsp.player.TappingRenderersFactory
+import uk.co.aaronburt.rtsp.player.VideoSampleTap
 import uk.co.aaronburt.rtsp.player.describePlaybackError
 
 /** Events from the video player back to the playback screen. */
@@ -42,21 +44,25 @@ interface PlaybackVideoEvents {
     fun onError(reason: String)
 }
 
-/** Draws [source] (null shows nothing), keyed on [generation] so a new request always restarts it. */
+/**
+ * Draws [source] (null shows nothing), keyed on [generation] so a new request always restarts it. The
+ * compressed video it decodes is passed to [tap], if there is one, so it can be saved as a recording.
+ */
 typealias PlaybackVideoSlot = @Composable (
     source: PlaybackSource?,
     generation: Int,
     paused: Boolean,
     events: PlaybackVideoEvents,
+    tap: VideoSampleTap?,
     modifier: Modifier,
 ) -> Unit
 
-val PlaceholderPlaybackVideo: PlaybackVideoSlot = { _, _, _, _, modifier ->
+val PlaceholderPlaybackVideo: PlaybackVideoSlot = { _, _, _, _, _, modifier ->
     Box(modifier = modifier.background(Color.Black))
 }
 
-val Media3PlaybackVideo: PlaybackVideoSlot = { source, generation, paused, events, modifier ->
-    Media3PlaybackVideoImpl(source, generation, paused, events, modifier)
+val Media3PlaybackVideo: PlaybackVideoSlot = { source, generation, paused, events, tap, modifier ->
+    Media3PlaybackVideoImpl(source, generation, paused, events, tap, modifier)
 }
 
 private const val PROGRESS_INTERVAL_MS = 500L
@@ -68,17 +74,26 @@ private fun Media3PlaybackVideoImpl(
     generation: Int,
     paused: Boolean,
     events: PlaybackVideoEvents,
+    tap: VideoSampleTap?,
     modifier: Modifier,
 ) {
     val context = LocalContext.current
-    val player = remember { ExoPlayer.Builder(context.applicationContext).build() }
+    val currentTap by rememberUpdatedState(tap)
+    val player = remember {
+        val appContext = context.applicationContext
+        // The tap sees every sample the player decodes, which is how what is playing gets recorded.
+        ExoPlayer.Builder(appContext, TappingRenderersFactory(appContext, tap)).build()
+    }
     val currentEvents by rememberUpdatedState(events)
     var buffering by remember { mutableStateOf(false) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 buffering = playbackState == Player.STATE_BUFFERING
-                if (playbackState == Player.STATE_ENDED) currentEvents.onEnded()
+                if (playbackState == Player.STATE_ENDED) {
+                    currentTap?.onStopped()
+                    currentEvents.onEnded()
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -90,11 +105,14 @@ private fun Media3PlaybackVideoImpl(
         onDispose {
             player.removeListener(listener)
             player.release()
+            currentTap?.onStopped()
         }
     }
     LaunchedEffect(player, source, generation) {
         player.stop()
         player.clearMediaItems()
+        // The recording of the stream that was playing ends here; the next stream starts a new file.
+        currentTap?.onStopped()
         if (source == null) return@LaunchedEffect
         player.setMediaSource(mediaSource(source))
         player.prepare()

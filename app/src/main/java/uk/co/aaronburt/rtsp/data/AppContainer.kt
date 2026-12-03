@@ -6,6 +6,8 @@ import kotlinx.coroutines.SupervisorJob
 import uk.co.aaronburt.rtsp.discovery.CameraDiscovery
 import uk.co.aaronburt.rtsp.discovery.NoCameraDiscovery
 import uk.co.aaronburt.rtsp.playback.NoPlayback
+import uk.co.aaronburt.rtsp.playback.NoPlaybackDownloader
+import uk.co.aaronburt.rtsp.playback.PlaybackDownloader
 import uk.co.aaronburt.rtsp.playback.PlaybackBackendProvider
 import uk.co.aaronburt.rtsp.ptz.NoPtz
 import uk.co.aaronburt.rtsp.ptz.PtzConnector
@@ -16,6 +18,7 @@ import uk.co.aaronburt.rtsp.recording.NoRecordingStore
 import uk.co.aaronburt.rtsp.recording.RecordingController
 import uk.co.aaronburt.rtsp.recording.RecordingFolderSettings
 import uk.co.aaronburt.rtsp.recording.RecordingStore
+import uk.co.aaronburt.rtsp.recording.StreamRecorder
 import uk.co.aaronburt.rtsp.snapshot.NoSnapshotStore
 import uk.co.aaronburt.rtsp.snapshot.SnapshotPruningRepository
 import uk.co.aaronburt.rtsp.snapshot.SnapshotRecorder
@@ -41,6 +44,10 @@ class AppContainer(
     val appLock: AppLock = AppLock(InMemoryAppLockStore()),
     val cameraDiscovery: CameraDiscovery = NoCameraDiscovery,
     val playbackBackends: PlaybackBackendProvider = NoPlayback,
+    /** Copies recorder footage to the device. */
+    val playbackDownloader: PlaybackDownloader = NoPlaybackDownloader,
+    /** Saves what the Playback screen is showing, as a recording. */
+    val playbackRecorder: StreamRecorder = StreamRecorder(NoRecordingStore),
     val ptzConnector: PtzConnector = NoPtz,
 ) {
     val cameraRepository: CameraRepository = SnapshotPruningRepository(repository, snapshotStore)

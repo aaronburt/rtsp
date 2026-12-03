@@ -130,6 +130,60 @@ class DvripClientTest {
     }
 
     @Test
+    fun mediaThatStartsWithABraceIsStillMedia() {
+        // A recorder cuts its media messages at arbitrary bytes, so some begin with '{' like a JSON reply.
+        // They are told apart by their message id, so none may be dropped or taken for a command reply.
+        val file = DvripFile("/idea0/a.h264", LocalDateTime.of(2026, 12, 2, 8, 31, 24), LocalDateTime.of(2026, 12, 2, 8, 36, 57), null)
+        val chunks = listOf(
+            "{\"Ret\":100}".toByteArray(),
+            byteArrayOf('{'.code.toByte(), 0, 0, 1, 0xFD.toByte()),
+            "{\"Ret\":203}".toByteArray(),
+            byteArrayOf('{'.code.toByte()),
+        )
+        val recorder = FakeRecorder { id, body ->
+            when (id) {
+                Dvrip.LOGIN -> listOf(json(id + 1, """{"Ret":100,"SessionID":"0x11"}"""))
+                Dvrip.PLAYBACK_CLAIM -> listOf(json(id + 1, """{"Ret":100}"""))
+                Dvrip.PLAYBACK -> if (body.getJSONObject("OPPlayBack").getString("Action") == "Start") {
+                    chunks.map { 1422 to it } + (1422 to ByteArray(0))
+                } else {
+                    emptyList()
+                }
+                else -> emptyList()
+            }
+        }
+        val client = DvripClient("dvr", transport = recorder)
+        client.login("admin", "pw")
+        val stream = client.openPlayback(file, file.begin)
+        assertArrayEquals(chunks.reduce(ByteArray::plus), stream.readBytes())
+    }
+
+    @Test
+    fun aJsonReplyDuringPlaybackIsStillChecked() {
+        val file = DvripFile("/idea0/a.h264", LocalDateTime.of(2026, 12, 2, 8, 31, 24), LocalDateTime.of(2026, 12, 2, 8, 36, 57), null)
+        val recorder = FakeRecorder { id, body ->
+            when (id) {
+                Dvrip.LOGIN -> listOf(json(id + 1, """{"Ret":100,"SessionID":"0x11"}"""))
+                Dvrip.PLAYBACK_CLAIM -> listOf(json(id + 1, """{"Ret":100}"""))
+                Dvrip.PLAYBACK -> if (body.getJSONObject("OPPlayBack").getString("Action") == "Start") {
+                    listOf(1422 to byteArrayOf(1, 2), json(1421, """{"Ret":104}"""))
+                } else {
+                    emptyList()
+                }
+                else -> emptyList()
+            }
+        }
+        val client = DvripClient("dvr", transport = recorder)
+        client.login("admin", "pw")
+        try {
+            client.openPlayback(file, file.begin).readBytes()
+            fail("Expected the recorder's error")
+        } catch (e: DvripException) {
+            assertEquals(104, e.code)
+        }
+    }
+
+    @Test
     fun refusedClaimFails() {
         val recorder = FakeRecorder { id, _ ->
             when (id) {

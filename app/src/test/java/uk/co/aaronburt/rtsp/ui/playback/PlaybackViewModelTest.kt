@@ -11,13 +11,23 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.data.FakeCameraRepository
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import uk.co.aaronburt.rtsp.playback.DownloadStatus
 import uk.co.aaronburt.rtsp.playback.PlaybackBackend
+import uk.co.aaronburt.rtsp.playback.PlaybackDownloader
+import uk.co.aaronburt.rtsp.recording.RecordingController
+import uk.co.aaronburt.rtsp.recording.RecordingError
+import uk.co.aaronburt.rtsp.recording.RecordingStatus
 import uk.co.aaronburt.rtsp.playback.PlaybackBackendProvider
 import uk.co.aaronburt.rtsp.playback.PlaybackException
 import uk.co.aaronburt.rtsp.playback.PlaybackSource
@@ -33,7 +43,10 @@ class PlaybackViewModelTest {
     private val today = LocalDate.of(2026, 12, 3)
     private val camera = Camera(id = "cam", name = "Drive", url = "rtsp://dvr/user=admin&password=x&channel=1&stream=0.sdp")
 
-    private class FakeBackend(private val byDay: Map<LocalDate, List<RecordingSpan>>) : PlaybackBackend {
+    private class FakeBackend(
+        private val byDay: Map<LocalDate, List<RecordingSpan>>,
+        override val canDownload: Boolean = false,
+    ) : PlaybackBackend {
         override val type = RecorderType.Xmeye
         override val canSearch = true
         val days = mutableListOf<LocalDate>()
@@ -57,11 +70,17 @@ class PlaybackViewModelTest {
         RecordingSpan(at(9, 0), at(9, 1), "c"),
     )
 
-    private fun viewModel(backend: PlaybackBackend) = PlaybackViewModel(
+    private fun viewModel(
+        backend: PlaybackBackend,
+        downloader: PlaybackDownloader = uk.co.aaronburt.rtsp.playback.NoPlaybackDownloader,
+        recorder: RecordingController = uk.co.aaronburt.rtsp.recording.NoRecordingController,
+    ) = PlaybackViewModel(
         cameraId = "cam",
         repository = FakeCameraRepository(listOf(camera)),
         backends = PlaybackBackendProvider { backend },
         today = { today },
+        downloader = downloader,
+        recorder = recorder,
     )
 
     @Test
@@ -156,5 +175,176 @@ class PlaybackViewModelTest {
         advanceUntilIdle()
         assertNull(vm.state.value.error)
         assertEquals(3, vm.state.value.recordings.size)
+    }
+
+    private class FakeDownloader : PlaybackDownloader {
+        class Request(val cameraId: String, val title: String, val from: LocalDateTime, val to: LocalDateTime, val spans: Int)
+
+        val requests = mutableListOf<Request>()
+        var cancelled = false
+        val mutableStatus = MutableStateFlow<DownloadStatus>(DownloadStatus.Idle)
+        override val status: StateFlow<DownloadStatus> = mutableStatus.asStateFlow()
+
+        override fun start(
+            cameraId: String,
+            title: String,
+            backend: PlaybackBackend,
+            spans: List<RecordingSpan>,
+            from: LocalDateTime,
+            to: LocalDateTime,
+        ) {
+            requests += Request(cameraId, title, from, to, spans.size)
+        }
+
+        override fun cancel() {
+            cancelled = true
+        }
+
+        override fun dismiss() {
+            mutableStatus.value = DownloadStatus.Idle
+        }
+    }
+
+    private class FakeRecording : RecordingController {
+        val statuses = MutableStateFlow<RecordingStatus>(RecordingStatus.Idle)
+        val started = mutableListOf<Pair<String, String>>()
+        val stopped = mutableListOf<String>()
+        override val errors = MutableSharedFlow<RecordingError>(extraBufferCapacity = 4)
+
+        override fun status(cameraId: String): StateFlow<RecordingStatus> = statuses
+
+        override fun start(cameraId: String, title: String) {
+            started += cameraId to title
+            statuses.value = RecordingStatus.Waiting
+        }
+
+        override fun stop(cameraId: String) {
+            stopped += cameraId
+            statuses.value = RecordingStatus.Idle
+        }
+    }
+
+    @Test
+    fun downloadControlsAppearOnlyForRecordersThatCanDownload() = runTest(dispatcher) {
+        val plain = viewModel(FakeBackend(mapOf(today to spans)))
+        advanceUntilIdle()
+        assertFalse(plain.state.value.canDownload)
+        val capable = viewModel(FakeBackend(mapOf(today to spans), canDownload = true))
+        advanceUntilIdle()
+        assertTrue(capable.state.value.canDownload)
+    }
+
+    @Test
+    fun theMarkedClipIsDownloadedFromStartToEnd() = runTest(dispatcher) {
+        val downloader = FakeDownloader()
+        val vm = viewModel(FakeBackend(mapOf(today to spans), canDownload = true), downloader = downloader)
+        advanceUntilIdle()
+        vm.playAt(at(8, 1))
+        advanceUntilIdle()
+        vm.markClipStart()
+        vm.onProgress(90_000)
+        vm.markClipEnd()
+        assertEquals(at(8, 1) to at(8, 2, 30), vm.state.value.clip)
+
+        vm.downloadClip()
+
+        val request = downloader.requests.single()
+        assertEquals("cam", request.cameraId)
+        assertEquals("Drive DVR", request.title)
+        assertEquals(at(8, 1), request.from)
+        assertEquals(at(8, 2, 30), request.to)
+        assertEquals(3, request.spans)
+    }
+
+    @Test
+    fun aClipNeedsAnEndAfterItsStart() = runTest(dispatcher) {
+        val downloader = FakeDownloader()
+        val vm = viewModel(FakeBackend(mapOf(today to spans), canDownload = true), downloader = downloader)
+        advanceUntilIdle()
+        vm.playAt(at(8, 1))
+        advanceUntilIdle()
+        vm.downloadClip()
+        assertTrue(vm.state.value.clipError != null)
+        vm.markClipEnd()
+        vm.onProgress(60_000)
+        vm.markClipStart()
+        assertNull(vm.state.value.clip)
+        vm.downloadClip()
+        assertTrue(downloader.requests.isEmpty())
+        vm.clearClip()
+        assertNull(vm.state.value.clipStart)
+        assertNull(vm.state.value.clipError)
+    }
+
+    @Test
+    fun aWholeRecordingIsDownloadedFromItsSegment() = runTest(dispatcher) {
+        val downloader = FakeDownloader()
+        val vm = viewModel(FakeBackend(mapOf(today to spans), canDownload = true), downloader = downloader)
+        advanceUntilIdle()
+        vm.downloadSegment(vm.state.value.segments.first())
+        assertEquals(at(8, 0) to at(8, 5), downloader.requests.single().let { it.from to it.to })
+    }
+
+    @Test
+    fun nothingIsDownloadedFromARecorderThatCannot() = runTest(dispatcher) {
+        val downloader = FakeDownloader()
+        val vm = viewModel(FakeBackend(mapOf(today to spans)), downloader = downloader)
+        advanceUntilIdle()
+        vm.downloadSegment(vm.state.value.segments.first())
+        assertTrue(downloader.requests.isEmpty())
+    }
+
+    @Test
+    fun onlyThisCamerasDownloadShowsOnItsScreen() = runTest(dispatcher) {
+        val downloader = FakeDownloader()
+        val vm = viewModel(FakeBackend(mapOf(today to spans), canDownload = true), downloader = downloader)
+        advanceUntilIdle()
+        downloader.mutableStatus.value = DownloadStatus.Running("other", 5, 10)
+        advanceUntilIdle()
+        assertEquals(DownloadStatus.Idle, vm.state.value.download)
+        downloader.mutableStatus.value = DownloadStatus.Running("cam", 5, 10)
+        advanceUntilIdle()
+        assertEquals(DownloadStatus.Running("cam", 5, 10), vm.state.value.download)
+        vm.cancelDownload()
+        assertTrue(downloader.cancelled)
+    }
+
+    @Test
+    fun recordingWhatIsPlayingUsesItsOwnKeyAndStopsWhenPlaybackEnds() = runTest(dispatcher) {
+        val recording = FakeRecording()
+        val vm = viewModel(FakeBackend(mapOf(today to spans)), recorder = recording)
+        advanceUntilIdle()
+        vm.playAt(at(9, 0))
+        advanceUntilIdle()
+
+        vm.toggleRecording()
+        advanceUntilIdle()
+        assertEquals(listOf("playback:cam" to "Drive DVR"), recording.started)
+        assertTrue(vm.state.value.recording)
+
+        // The last recording of the day finishes, so there is nothing left to record.
+        vm.onProgress(60_000)
+        vm.onEnded()
+        advanceUntilIdle()
+        assertEquals(listOf("playback:cam"), recording.stopped)
+        assertFalse(vm.state.value.recording)
+    }
+
+    @Test
+    fun stoppingARecordingByHandAndFailuresAreShown() = runTest(dispatcher) {
+        val recording = FakeRecording()
+        val vm = viewModel(FakeBackend(mapOf(today to spans)), recorder = recording)
+        advanceUntilIdle()
+        vm.toggleRecording()
+        advanceUntilIdle()
+        recording.errors.emit(RecordingError("playback:cam", "disk full"))
+        recording.errors.emit(RecordingError("cam", "not mine"))
+        advanceUntilIdle()
+        assertEquals("disk full", vm.state.value.recordingError)
+
+        vm.toggleRecording()
+        advanceUntilIdle()
+        assertEquals(listOf("playback:cam"), recording.stopped)
+        assertFalse(vm.state.value.recording)
     }
 }

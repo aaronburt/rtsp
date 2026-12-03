@@ -1,6 +1,7 @@
 package uk.co.aaronburt.rtsp
 
 import uk.co.aaronburt.rtsp.playback.PlaybackBackends
+import uk.co.aaronburt.rtsp.playback.PlaybackDownloads
 import android.app.Application
 import android.os.Environment
 import java.io.File
@@ -78,6 +79,8 @@ class RtspApplication : Application() {
             appLock = AppLock(SharedAppLockStore.create(this)),
             cameraDiscovery = NetworkCameraDiscovery(AndroidLocalNetwork(this)),
             playbackBackends = PlaybackBackends(),
+            playbackDownloader = PlaybackDownloads(recordingStore, CoroutineScope(SupervisorJob() + Dispatchers.Default)),
+            playbackRecorder = StreamRecorder(recordingStore),
             ptzConnector = OnvifPtzConnector(),
         )
         Updater.start(this)

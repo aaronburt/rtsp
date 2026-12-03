@@ -215,6 +215,7 @@ fun RtspApp(
                     video = playbackVideo,
                     onBack = { navController.popBackStack() },
                     onEditCamera = { navController.navigate(Routes.edit(it)) },
+                    allowRecording = allowRecording,
                 )
             }
             composable(Routes.Add) {

@@ -219,12 +219,17 @@ class DvripClient(
                 if (ended) return -1
                 val (header, payload) = readMessage()
                 when {
-                    // An empty media message ends the playback; one arrives at once when the requested
-                    // start is past the end of the file.
-                    header.messageId in Dvrip.PLAYBACK_MEDIA_IDS && payload.isEmpty() -> ended = true
-                    header.messageId in Dvrip.PLAYBACK_MEDIA_IDS && !looksLikeJson(payload) -> {
-                        chunk = payload
-                        offset = 0
+                    // Media is told apart from command replies by the message id in the header, never by what
+                    // the payload starts with: a media chunk is cut at an arbitrary byte, and one that begins
+                    // with '{' (0x7B) is still media. An empty media message ends the playback; one arrives
+                    // at once when the requested start is past the end of the file.
+                    header.messageId in Dvrip.PLAYBACK_MEDIA_IDS -> {
+                        if (payload.isEmpty()) {
+                            ended = true
+                        } else {
+                            chunk = payload
+                            offset = 0
+                        }
                     }
                     else -> checkReply(payload)
                 }
@@ -234,8 +239,6 @@ class DvripClient(
             offset += count
             return count
         }
-
-        private fun looksLikeJson(payload: ByteArray): Boolean = payload.isNotEmpty() && payload[0] == '{'.code.toByte()
 
         private fun checkReply(payload: ByteArray) {
             val text = Dvrip.jsonText(payload)
