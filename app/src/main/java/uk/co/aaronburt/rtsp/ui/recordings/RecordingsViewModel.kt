@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import java.io.File
+import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,12 +13,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.aaronburt.rtsp.data.AppContainer
 import uk.co.aaronburt.rtsp.recording.Recording
+import uk.co.aaronburt.rtsp.recording.RecordingFolder
+import uk.co.aaronburt.rtsp.recording.RecordingFolderSettings
 import uk.co.aaronburt.rtsp.recording.RecordingStore
 
-class RecordingsViewModel(private val store: RecordingStore) : ViewModel() {
+class RecordingsViewModel(
+    private val store: RecordingStore,
+    folders: RecordingFolderSettings? = null,
+) : ViewModel() {
     private val mutableRecordings = MutableStateFlow<List<Recording>>(emptyList())
 
     val recordings: StateFlow<List<Recording>> = mutableRecordings
+
+    /** Where new recordings go; shows whether access to a picked folder has been lost. */
+    val folder: StateFlow<RecordingFolder> = folders?.folder ?: MutableStateFlow<RecordingFolder>(RecordingFolder.AppStorage)
 
     fun refresh() {
         viewModelScope.launch {
@@ -33,11 +41,11 @@ class RecordingsViewModel(private val store: RecordingStore) : ViewModel() {
         }
     }
 
-    fun fileFor(recording: Recording): File? = store.file(recording.id)
+    fun uriFor(recording: Recording): Uri? = store.uri(recording.id)
 
     companion object {
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
-            initializer { RecordingsViewModel(container.recordingStore) }
+            initializer { RecordingsViewModel(container.recordingStore, container.recordingFolders) }
         }
     }
 }

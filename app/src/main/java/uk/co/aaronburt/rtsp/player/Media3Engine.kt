@@ -24,8 +24,16 @@ private const val RTSP_TIMEOUT_MS = 8_000L
 private const val MIN_BUFFER_MS = 1_000
 private const val DIAGNOSTICS_INTERVAL_MS = 1_000L
 
+/**
+ * Plays an RTSP stream with Media3. A [headless] engine has no view to draw into, as when recording in the
+ * background: it reports progress from the samples it receives instead of from rendered frames.
+ */
 @OptIn(UnstableApi::class)
-class Media3Engine(context: Context, private val tap: VideoSampleTap? = null) : PlayerEngine {
+class Media3Engine(
+    context: Context,
+    private val tap: VideoSampleTap? = null,
+    private val headless: Boolean = false,
+) : PlayerEngine {
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
     private var player: ExoPlayer? = null
@@ -124,7 +132,7 @@ class Media3Engine(context: Context, private val tap: VideoSampleTap? = null) : 
                         transport = metrics.transport.get(),
                     ),
                 )
-                val timeUs = metrics.frameTimeUs.get()
+                val timeUs = if (headless) metrics.sampleTimeUs.get() else metrics.frameTimeUs.get()
                 if (timeUs != Long.MIN_VALUE) listener?.onVideoFrame(timeUs)
                 if (player === created) handler.postDelayed(this, DIAGNOSTICS_INTERVAL_MS)
             }
@@ -152,6 +160,7 @@ private class VideoMetrics(private val tap: VideoSampleTap?) : VideoSampleTap {
     val format = AtomicReference<Format?>()
     val transport = AtomicReference<RtspTransport?>()
     val frameTimeUs = AtomicLong(Long.MIN_VALUE)
+    val sampleTimeUs = AtomicLong(Long.MIN_VALUE)
     val frames = AtomicLong()
     val bytes = AtomicLong()
     var size: FrameSize? = null // Only read and written on the application thread.
@@ -163,6 +172,7 @@ private class VideoMetrics(private val tap: VideoSampleTap?) : VideoSampleTap {
 
     override fun onSample(data: ByteBuffer, timeUs: Long, keyFrame: Boolean) {
         bytes.addAndGet(data.remaining().toLong())
+        sampleTimeUs.set(timeUs)
         tap?.onSample(data, timeUs, keyFrame)
     }
 

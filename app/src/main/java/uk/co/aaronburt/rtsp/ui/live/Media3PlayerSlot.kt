@@ -50,7 +50,6 @@ import uk.co.aaronburt.rtsp.player.PlayerEngine
 import uk.co.aaronburt.rtsp.player.VideoSampleTap
 import uk.co.aaronburt.rtsp.ui.PlayerSurface
 import uk.co.aaronburt.rtsp.ui.components.LastSeenChip
-import uk.co.aaronburt.rtsp.ui.components.LocalRecordingController
 import uk.co.aaronburt.rtsp.ui.components.LocalSnapshotRecorder
 import uk.co.aaronburt.rtsp.ui.components.SnapshotImage
 import uk.co.aaronburt.rtsp.ui.components.rememberSnapshot
@@ -74,11 +73,11 @@ internal fun Media3Player(
 ) {
     val context = LocalContext.current
     val scope = remember(camera.id) { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
-    val recording = LocalRecordingController.current
     val controller = remember(scope) {
         val attempts = if (camera.autoReconnect) RECONNECT_ATTEMPTS else 0
         LiveStreamController(
-            engineFactory(context, recording.tapFor(camera.id)),
+            // Recording has its own connection in RecordingService, so the live view does not feed it.
+            engineFactory(context, null),
             scope,
             ReconnectPolicy(maxAttempts = attempts),
         )
