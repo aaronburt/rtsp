@@ -26,6 +26,11 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Each variant's KSP task exports the Room schema to the same folder. When a new schema version
+      # appears they race to write it, so export it once before the parallel build reads it.
+      - name: Export Room schema
+        run: ./gradlew :app:kspGithubDebugKotlin
+
       - name: Assemble, test and lint
         run: ./gradlew assembleDebug assembleGithubRelease testFdroidDebugUnitTest testGithubDebugUnitTest lintFdroidDebug lintGithubDebug
 
@@ -34,7 +39,7 @@ jobs:
       - name: Check Room schemas are committed
         run: |
           git add --intent-to-add app/schemas
-          git diff --exit-code --stat -- app/schemas
+          git diff --exit-code -- app/schemas
 
       - uses: actions/upload-artifact@v4
         if: always()
