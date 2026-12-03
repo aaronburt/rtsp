@@ -29,6 +29,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import kotlinx.coroutines.flow.first
 import uk.co.aaronburt.rtsp.OpenCameraRequest
 import uk.co.aaronburt.rtsp.R
 import uk.co.aaronburt.rtsp.data.AppContainer
@@ -91,6 +92,9 @@ fun RtspApp(
     val navController = rememberNavController()
     LaunchedEffect(openCamera) {
         val request = openCamera ?: return@LaunchedEffect
+        // On a cold start (a widget tap with the app closed) this runs before the NavHost inside the
+        // Scaffold has set its graph, and navigating then throws. The flow emits once the graph is set.
+        navController.currentBackStackEntryFlow.first()
         // Back from the camera returns to the list, whatever was open before.
         navController.navigate(Routes.live(request.cameraId)) {
             popUpTo(Routes.Cameras)

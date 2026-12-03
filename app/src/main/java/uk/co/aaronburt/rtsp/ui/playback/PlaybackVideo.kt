@@ -116,7 +116,7 @@ private fun Media3PlaybackVideoImpl(
 }
 
 @OptIn(UnstableApi::class)
-private fun mediaSource(source: PlaybackSource): MediaSource = when (source) {
+internal fun mediaSource(source: PlaybackSource): MediaSource = when (source) {
     is PlaybackSource.Rtsp -> RtspMediaSource.Factory()
         .setForceUseRtpTcp(true)
         .setTimeoutMs(8_000)

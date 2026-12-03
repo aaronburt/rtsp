@@ -61,6 +61,11 @@ class WidgetDeepLinkInstrumentedTest {
             waitForLiveView("Widget Test Alpha")
             scenario.onActivity { it.startActivity(openCameraIntent(context, secondId)) }
             waitForLiveView("Widget Test Bravo")
+            // Tapping the first camera again switches back. It also leaves the activity holding the intent
+            // the scenario launched with: ActivityScenario stops tracking an activity whose intent no longer
+            // matches its own, and closing it would then wait forever for DESTROYED.
+            scenario.onActivity { it.startActivity(openCameraIntent(context, firstId)) }
+            waitForLiveView("Widget Test Alpha")
         }
     }
 }
