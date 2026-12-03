@@ -109,6 +109,9 @@ class OnvifSoapClient(
             connection.doOutput = true
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("Content-Type", "application/soap+xml; charset=utf-8")
+            // A new connection for every request: Tapo cameras accept the first authenticated request on a
+            // kept-alive connection and refuse every later one with ter:NotAuthorized.
+            connection.setRequestProperty("Connection", "close")
             authorization?.let { connection.setRequestProperty("Authorization", it) }
             val bytes = envelope.toByteArray(Charsets.UTF_8)
             connection.setFixedLengthStreamingMode(bytes.size)

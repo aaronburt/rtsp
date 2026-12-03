@@ -36,6 +36,8 @@ class FakeOnvifCamera(
     val requests = mutableListOf<String>()
     /** The Body element of each request, as text, for checking PTZ arguments. */
     val bodies = mutableListOf<String>()
+    /** The Connection header of each request. */
+    val connectionHeaders = mutableListOf<String?>()
     private var lastToken: String = ""
     val url: String get() = "http://127.0.0.1:${server.localPort}/onvif/device_service"
 
@@ -63,6 +65,7 @@ class FakeOnvifCamera(
         val operation = root.child("Body")!!.children().first().name
         synchronized(requests) {
             requests += operation
+            connectionHeaders += headers["connection"]
             bodies += body.substringAfter("Body>").substringBeforeLast("</")
         }
         root.descendant("ProfileToken")?.let { lastToken = it.text }

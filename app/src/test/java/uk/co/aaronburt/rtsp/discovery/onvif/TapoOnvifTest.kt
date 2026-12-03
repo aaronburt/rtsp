@@ -92,6 +92,18 @@ class TapoOnvifTest {
     }
 
     @Test
+    fun everyRequestAsksForItsOwnConnection() = runBlocking {
+        // Tapo C510W 1.3.5 refuses every authenticated request after the first on a kept-alive connection.
+        FakeOnvifCamera.tapo().use { camera ->
+            val device = OnvifDevice(camera.url, OnvifCredentials("tapocam", "camera-account"))
+            device.syncClock()
+            device.profiles()
+            assertTrue(camera.connectionHeaders.isNotEmpty())
+            assertTrue(camera.connectionHeaders.all { it.equals("close", ignoreCase = true) })
+        }
+    }
+
+    @Test
     fun tapoIsRecognisedFromItsScopeName() {
         assertEquals(CameraBrand.Tapo, CameraBrand.detect("onvif://www.onvif.org/name/TP-IPC"))
     }
