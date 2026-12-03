@@ -1,9 +1,10 @@
 package uk.co.aaronburt.rtsp.discovery.onvif
 
-import com.sun.net.httpserver.HttpServer
 import java.net.InetAddress
-import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.Base64
+import kotlin.concurrent.thread
 
 /**
  * A minimal ONVIF camera on localhost. It checks the WS-Security password digest like a real camera,
@@ -15,34 +16,64 @@ class FakeOnvifCamera(
     private val requireHttpDigest: Boolean = false,
     private val streamHost: String = "0.0.0.0",
 ) : AutoCloseable {
-    private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+    // A plain socket server: unit tests compile against android.jar, which has no com.sun.net.httpserver.
+    private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
     val requests = mutableListOf<String>()
     private var lastToken: String = ""
-    val url: String get() = "http://127.0.0.1:${server.address.port}/onvif/device_service"
+    val url: String get() = "http://127.0.0.1:${server.localPort}/onvif/device_service"
 
     init {
-        server.createContext("/") { exchange ->
-            val body = exchange.requestBody.readBytes().toString(Charsets.UTF_8)
-            val root = OnvifXml.parse(body)
-            val operation = root.child("Body")!!.children().first().name
-            requests += operation
-            root.descendant("ProfileToken")?.let { lastToken = it.text }
-            val (code, response) = when {
-                operation == "GetSystemDateAndTime" -> 200 to envelope(DATE_TIME)
-                requireHttpDigest && exchange.requestHeaders.getFirst("Authorization")?.startsWith("Digest") != true -> {
-                    exchange.responseHeaders.add("WWW-Authenticate", "Digest realm=\"cam\", nonce=\"abc\", qop=\"auth\"")
-                    401 to ""
-                }
-                !validToken(body) -> 400 to envelope(NOT_AUTHORIZED)
-                else -> 200 to envelope(respond(operation))
+        thread(isDaemon = true) {
+            while (!server.isClosed) {
+                val client = runCatching { server.accept() }.getOrNull() ?: break
+                runCatching { client.use(::handle) }
             }
-            val bytes = response.toByteArray()
-            exchange.responseHeaders.add("Content-Type", "application/soap+xml")
-            exchange.sendResponseHeaders(code, if (bytes.isEmpty()) -1 else bytes.size.toLong())
-            if (bytes.isNotEmpty()) exchange.responseBody.use { it.write(bytes) }
-            exchange.close()
         }
-        server.start()
+    }
+
+    private fun handle(client: Socket) {
+        val input = client.getInputStream().buffered()
+        val headers = mutableMapOf<String, String>()
+        generateSequence { readLine(input) }.drop(1).takeWhile { it.isNotEmpty() }.forEach { line ->
+            val colon = line.indexOf(':')
+            if (colon > 0) headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
+        }
+        val length = headers["content-length"]?.toInt() ?: 0
+        val body = ByteArray(length).also { var read = 0; while (read < length) read += input.read(it, read, length - read) }
+            .toString(Charsets.UTF_8)
+
+        val root = OnvifXml.parse(body)
+        val operation = root.child("Body")!!.children().first().name
+        synchronized(requests) { requests += operation }
+        root.descendant("ProfileToken")?.let { lastToken = it.text }
+        var extraHeader = ""
+        val (code, response) = when {
+            operation == "GetSystemDateAndTime" -> 200 to envelope(DATE_TIME)
+            requireHttpDigest && headers["authorization"]?.startsWith("Digest") != true -> {
+                extraHeader = "WWW-Authenticate: Digest realm=\"cam\", nonce=\"abc\", qop=\"auth\"\r\n"
+                401 to ""
+            }
+            !validToken(body) -> 400 to envelope(NOT_AUTHORIZED)
+            else -> 200 to envelope(respond(operation))
+        }
+        val bytes = response.toByteArray()
+        val head = "HTTP/1.1 $code Status\r\nContent-Type: application/soap+xml\r\nContent-Length: ${bytes.size}\r\n" +
+            extraHeader + "Connection: close\r\n\r\n"
+        client.getOutputStream().apply {
+            write(head.toByteArray())
+            write(bytes)
+            flush()
+        }
+    }
+
+    private fun readLine(input: java.io.InputStream): String? {
+        val line = StringBuilder()
+        while (true) {
+            val c = input.read()
+            if (c < 0) return if (line.isEmpty()) null else line.toString()
+            if (c == '\n'.code) return line.toString().trimEnd('\r')
+            line.append(c.toChar())
+        }
     }
 
     private fun validToken(body: String): Boolean {
@@ -56,8 +87,8 @@ class FakeOnvifCamera(
     private fun respond(operation: String): String = when (operation) {
         "GetCapabilities" -> """<tds:GetCapabilitiesResponse><tds:Capabilities>
             <tt:Device><tt:XAddr>$url</tt:XAddr></tt:Device>
-            <tt:Media><tt:XAddr>http://10.99.99.99:${server.address.port}/onvif/Media</tt:XAddr></tt:Media>
-            <tt:PTZ><tt:XAddr>http://10.99.99.99:${server.address.port}/onvif/PTZ</tt:XAddr></tt:PTZ>
+            <tt:Media><tt:XAddr>http://10.99.99.99:${server.localPort}/onvif/Media</tt:XAddr></tt:Media>
+            <tt:PTZ><tt:XAddr>http://10.99.99.99:${server.localPort}/onvif/PTZ</tt:XAddr></tt:PTZ>
             </tds:Capabilities></tds:GetCapabilitiesResponse>"""
         "GetDeviceInformation" -> """<tds:GetDeviceInformationResponse><tds:Manufacturer>HIKVISION</tds:Manufacturer>
             <tds:Model>DS-2CD2143G2-I</tds:Model><tds:FirmwareVersion>V5.7</tds:FirmwareVersion>
@@ -70,7 +101,7 @@ class FakeOnvifCamera(
 
     private fun envelope(body: String) = OnvifSoapClient.envelope("", body)
 
-    override fun close() = server.stop(0)
+    override fun close() = server.close()
 
     companion object {
         const val DATE_TIME = """<tds:GetSystemDateAndTimeResponse><tds:SystemDateAndTime>
