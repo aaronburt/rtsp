@@ -188,9 +188,12 @@ def xm_datetime(value):
         return f"raw {value:#x}"
 
 
-def try_playback(c, item, offset_s=120, seconds=8.0):
+def try_playback(c, item, seconds=8.0):
     """Plays a few seconds of one recording and reports what arrives. Nothing is saved."""
     begin = dt.datetime.strptime(item["BeginTime"], "%Y-%m-%d %H:%M:%S")
+    end = dt.datetime.strptime(item["EndTime"], "%Y-%m-%d %H:%M:%S")
+    # Start part-way in, to see whether the recorder honours StartTime inside a file.
+    offset_s = int(min(60, (end - begin).total_seconds() / 2))
     start = (begin + dt.timedelta(seconds=offset_s)).strftime("%Y-%m-%d %H:%M:%S")
     params = {"PlayMode": "ByName", "FileName": item["FileName"], "StreamType": 0, "Value": 0, "TransMode": "TCP"}
     body = {"Name": "OPPlayBack", "SessionID": c.sid(),
@@ -213,8 +216,10 @@ def try_playback(c, item, offset_s=120, seconds=8.0):
                 print(f"    JSON reply (msg {msgid}): {text[:200]}")
                 continue
             if not payload:
-                print(f"    End of stream marker (msg {msgid})")
-                break
+                print(f"    Empty message (msg {msgid}), media so far: {media} bytes")
+                if media or msgid != 1421:
+                    break
+                continue
             media += len(payload)
             if len(buf) < 2_000_000:
                 buf += payload
@@ -302,7 +307,11 @@ def probe_dvrip(host, user, password, playback=False):
             for it in items[:3]:
                 print("    " + json.dumps(it))
             if playback and latest is None:
-                latest = items[-1]
+                # The longest file on the first page, so starting part-way in stays inside it.
+                def span(it):
+                    return (dt.datetime.strptime(it["EndTime"], "%Y-%m-%d %H:%M:%S")
+                            - dt.datetime.strptime(it["BeginTime"], "%Y-%m-%d %H:%M:%S")).total_seconds()
+                latest = max(items, key=span)
             break
     if playback:
         if latest is None:
