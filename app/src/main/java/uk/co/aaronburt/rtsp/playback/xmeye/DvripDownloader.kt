@@ -74,7 +74,7 @@ class DvripDownloader(
             if (cancelled && e !is CancellationException) throw CancellationException("Download cancelled").apply { initCause(e) }
             throw e
         }
-        progress.report(force = true)
+        progress.finish()
         return clips.saved
     }
 
@@ -140,6 +140,12 @@ class DvripDownloader(
                 reported = seconds
                 sink(minOf(seconds, totalSeconds), totalSeconds)
             }
+        }
+
+        /** Everything wanted was copied, even if the last frame fell a fraction of a second short of the end time. */
+        fun finish() {
+            reported = totalSeconds
+            sink(totalSeconds, totalSeconds)
         }
     }
 
