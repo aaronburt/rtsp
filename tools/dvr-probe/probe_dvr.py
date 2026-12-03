@@ -12,6 +12,7 @@ Usage:
   python probe_dvr.py                    # discover, try user "admin" with a blank password
   python probe_dvr.py --host 192.168.1.10
   python probe_dvr.py --host 192.168.1.10 --user admin --ask-password
+  python probe_dvr.py --subnet 192.168.0.0/16   # networks wider than a /24
 The password is never printed. Paste the output (it contains no secrets) into the thread.
 """
 import argparse
@@ -176,6 +177,8 @@ def probe_dvrip(host, user, password):
     r = c.login(user, password)
     login_info = {k: v for k, v in r.items() if k not in ("SessionID",)}
     print(f"  DVR-IP login as {user!r} -> Ret {r.get('Ret')} {login_info}")
+    if r.get("Ret") in (106, 203):
+        print("  Wrong user name or password (Ret 106/203).")
     if r.get("Ret") not in (100, 515):
         print("  Login failed. Re-run with --user and --ask-password to type the recorder's password locally.")
         return
@@ -223,6 +226,8 @@ def main():
     ap.add_argument("--host", help="recorder IP; skip discovery")
     ap.add_argument("--user", default="admin")
     ap.add_argument("--ask-password", action="store_true", help="prompt for the password (blank otherwise)")
+    ap.add_argument("--subnet", action="append", default=[],
+                    help="extra network to scan, e.g. 192.168.0.0/16 (the default scans the /24 around each local IP)")
     a = ap.parse_args()
     password = getpass.getpass("Recorder password: ") if a.ask_password else ""
 
@@ -234,7 +239,7 @@ def main():
         xaddrs = ws_discovery()
         for ip, xa in xaddrs.items():
             print(f"  {ip}: {xa}")
-        nets = local_networks()
+        nets = local_networks() + [ipaddress.ip_network(n, strict=False) for n in a.subnet]
         print(f"Scanning {', '.join(map(str, nets)) or 'no networks found'} for TCP {DVRIP_PORT}...")
         cands = [h for n in nets for h in n.hosts()]
         with cf.ThreadPoolExecutor(128) as ex:
