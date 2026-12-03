@@ -7,6 +7,9 @@ and serves it as every recording. For any day asked about, channels 1 and 2 have
 09:00:00-09:00:20 and 12:30:00-12:30:20; other channels have none. Playback sends the clip from the
 requested start time in Xiongmai frames (key frames 00 00 01 FC, others FD), split across DVR-IP media
 messages of up to 8 KB as real recorders do, at --speed times real time, then the empty end message.
+A real recorder cuts its messages at arbitrary bytes, so this one cuts them just before a '{' (0x7B)
+whenever it can: nearly every media message starts with the byte that opens a JSON reply, which a client
+must not mistake for one. Playback ignores the requested end time, as the app trims the footage itself.
 
 The message ids and fields follow the app's DvripClient and what Aaron's recorder (firmware V4.02.R11)
 sends: replies are the request id + 1, and playback media arrives as message 1422.
@@ -230,8 +233,10 @@ class Recorder(socketserver.BaseRequestHandler):
                 key, payload = frames[index]
                 buffer += xm_frame(key, payload, begin + dt.timedelta(seconds=index // FPS))
                 while len(buffer) >= CHUNK:
-                    self.send(MEDIA_ID, buffer[:CHUNK])
-                    buffer = buffer[CHUNK:]
+                    cut = buffer.rfind(b"{", CHUNK // 2, CHUNK)
+                    cut = cut if cut > 0 else CHUNK
+                    self.send(MEDIA_ID, buffer[:cut])
+                    buffer = buffer[cut:]
                 next_send += interval
                 time.sleep(max(0.0, next_send - time.monotonic()))
             if buffer:

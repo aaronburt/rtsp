@@ -211,7 +211,8 @@ def try_playback(c, item, seconds=8.0):
         while _t.time() < deadline:
             msgid, payload = c.read_packet()
             msgids[msgid] = msgids.get(msgid, 0) + 1
-            if payload[:1] == b"{":
+            # Media is told apart by message id: a media chunk can start with "{" like a JSON reply.
+            if payload[:1] == b"{" and msgid not in (1422, 1426):
                 text = bytes(b for b in payload if b >= 32).decode("latin1")
                 print(f"    JSON reply (msg {msgid}): {text[:200]}")
                 continue

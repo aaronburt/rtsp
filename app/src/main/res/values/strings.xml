@@ -166,7 +166,7 @@
     <string name="reset_zoom">Reset zoom</string>
     <string name="settings_show_clock_title">Show clock on video</string>
     <string name="settings_allow_recording_title">Allow recording</string>
-    <string name="settings_allow_recording_subtitle">Shows the Record button on the live view. Video only. Recording carries on in the background, with a notification to stop it.</string>
+    <string name="settings_allow_recording_subtitle">Shows the Record button on the live view, and Record and Download on a recorder\'s playback. Video only. Recording carries on in the background, with a notification to stop it.</string>
     <string name="settings_show_clock_subtitle">Off by default</string>
     <string name="detail_url">URL</string>
     <string name="detail_transport">Transport</string>
@@ -254,6 +254,25 @@
     <string name="playback_pick_time">Tap the timeline or a recording to start.</string>
     <string name="playback_settings">Recorder settings</string>
     <string name="playback_ended">End of recordings for this day.</string>
+    <string name="playback_record">Record</string>
+    <string name="playback_stop_recording">Stop</string>
+    <string name="playback_recording_hint">Saves what is playing to Recordings, starting at the next key frame.</string>
+    <string name="playback_download_title">Download to this device</string>
+    <string name="playback_download_hint">Play to the moment you want, then mark where the clip starts and ends. The recorder sends it faster than real time.</string>
+    <string name="playback_clip_start">Start</string>
+    <string name="playback_clip_end">End</string>
+    <string name="playback_clip_not_set">Not set</string>
+    <string name="playback_clip_set_here">Set to playing time</string>
+    <string name="playback_clip_download">Download clip</string>
+    <string name="playback_clip_clear">Clear</string>
+    <string name="playback_download_segment">Download this recording</string>
+    <string name="playback_downloading">Downloading %1$s of %2$s</string>
+    <string name="playback_download_starting">Contacting the recorder…</string>
+    <string name="playback_download_cancel">Cancel</string>
+    <string name="playback_download_done">Saved to Recordings.</string>
+    <string name="playback_download_done_many">Saved %1$d clips to Recordings. The video format changed part-way.</string>
+    <string name="playback_download_failed">Download failed: %1$s</string>
+    <string name="playback_download_dismiss">Dismiss</string>
 
     <!-- PTZ controls (#29) -->
     <string name="ptz_title">Pan, tilt and zoom</string>

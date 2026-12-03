@@ -50,7 +50,10 @@ once you set `FIXTURE_DEVICE_HOST` to the computer's LAN address.
 Logs in `admin` / `streamtest` over DVR-IP on port 34567. For any day, channels 1 and 2 have two
 20-second recordings, at 09:00:00 and 12:30:00. Playback streams a 640x360 H.264 test clip in Xiongmai
 frames from the requested start time, at real-time speed, split across 8 KB media messages (id 1422, as
-on Aaron's recorder) and closed with the empty end message. `tools/dvr-probe/probe_dvr.py --host
+on Aaron's recorder) and closed with the empty end message. The messages are cut just before a `{`
+byte where possible, so nearly all of them start with the byte that opens a JSON reply; this is what
+caught the app discarding such media chunks. It ignores the requested end time (the app's downloader
+trims the footage itself). `tools/dvr-probe/probe_dvr.py --host
 127.0.0.1 --try-playback` works against it (start it with `--password ""` for the probe's blank
 password).
 

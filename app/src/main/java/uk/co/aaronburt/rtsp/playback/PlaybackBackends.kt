@@ -9,15 +9,19 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.playback.xmeye.Dvrip
+import uk.co.aaronburt.rtsp.playback.xmeye.DvripDownloader
 import uk.co.aaronburt.rtsp.playback.xmeye.DvripClient
 import uk.co.aaronburt.rtsp.playback.xmeye.DvripException
 import uk.co.aaronburt.rtsp.playback.xmeye.DvripFile
 import uk.co.aaronburt.rtsp.playback.xmeye.DvripPlayback
 import uk.co.aaronburt.rtsp.playback.xmeye.DvripTransport
 import uk.co.aaronburt.rtsp.playback.xmeye.SocketTransport
+import uk.co.aaronburt.rtsp.recording.RecordingStore
 import uk.co.aaronburt.rtsp.storage.injectUrlCredentials
 
 /** What the player should open. [start] is the recorder time the stream begins at. */
@@ -48,6 +52,22 @@ interface PlaybackBackend {
 
     /** A stream from [at], or the next recording after it in [spans]; null when there is nothing to play. */
     suspend fun open(at: LocalDateTime, spans: List<RecordingSpan>): PlaybackSource?
+
+    /** True when footage can be copied to the device. Other recorders only play it at live speed. */
+    val canDownload: Boolean get() = false
+
+    /**
+     * Saves the footage in [spans] between [from] and [to] to [store] as MP4 clips titled [title], and
+     * returns how many clips were made. [onProgress] gets the seconds copied and the seconds wanted.
+     */
+    suspend fun download(
+        spans: List<RecordingSpan>,
+        from: LocalDateTime,
+        to: LocalDateTime,
+        title: String,
+        store: RecordingStore,
+        onProgress: (copiedSeconds: Long, totalSeconds: Long) -> Unit,
+    ): Int = throw PlaybackException("This recorder type can't download recordings", PlaybackException.Kind.Unsupported)
 }
 
 /** Finds how to reach a camera's recordings. */
@@ -140,12 +160,40 @@ class XmeyeBackend(
         return PlaybackSource.Xmeye(DvripPlayback(host, port, username, password, file, start.withNano(0)))
     }
 
-    private fun <T> dvrip(block: (DvripClient) -> T): T {
-        try {
-            return DvripClient(host, port, transport).use { client ->
-                client.login(username, password)
-                block(client)
+    override val canDownload = true
+
+    override suspend fun download(
+        spans: List<RecordingSpan>,
+        from: LocalDateTime,
+        to: LocalDateTime,
+        title: String,
+        store: RecordingStore,
+        onProgress: (copiedSeconds: Long, totalSeconds: Long) -> Unit,
+    ): Int {
+        val files = spans.mapNotNull { span -> span.reference?.let { DvripFile(it, span.start, span.end, sizeKb = null) } }
+        val downloader = DvripDownloader(host, port, username, password, store, transport)
+        return coroutineScope {
+            val work = async(Dispatchers.IO) { translating { downloader.download(files, from, to, title, onProgress) } }
+            try {
+                work.await()
+            } catch (cancelled: CancellationException) {
+                // The copy is blocked reading the network, so closing its connection is what stops it.
+                downloader.cancel()
+                throw cancelled
             }
+        }
+    }
+
+    private fun <T> dvrip(block: (DvripClient) -> T): T = translating {
+        DvripClient(host, port, transport).use { client ->
+            client.login(username, password)
+            block(client)
+        }
+    }
+
+    private fun <T> translating(block: () -> T): T {
+        try {
+            return block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: DvripException) {

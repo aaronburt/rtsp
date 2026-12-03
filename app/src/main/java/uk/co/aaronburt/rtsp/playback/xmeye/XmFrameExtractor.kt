@@ -2,13 +2,9 @@ package uk.co.aaronburt.rtsp.playback.xmeye
 
 import androidx.annotation.OptIn
 import androidx.media3.common.C
-import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.ParserException
-import androidx.media3.common.util.CodecSpecificDataUtil
 import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.container.NalUnitUtil
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
@@ -103,46 +99,14 @@ class XmFrameExtractor : Extractor {
     private fun timeUs(): Long = timeBaseUs + frames * C.MICROS_PER_SECOND / fps
 
     private fun startTrack(frame: XmFrames.Header, payload: ByteArray): Unit? {
-        val frameCodec = frame.codec ?: return null
-        val mime = when (frameCodec) {
-            XmFrames.CODEC_H264 -> MimeTypes.VIDEO_H264
-            XmFrames.CODEC_H265 -> MimeTypes.VIDEO_H265
-            else -> throw ParserException.createForUnsupportedContainerFeature(
-                "This recording uses a video format the app cannot play (code $frameCodec)",
-            )
-        }
-        val csd = XmFrames.parameterSets(frameCodec, payload) ?: return null
-        val builder = Format.Builder()
-            .setSampleMimeType(mime)
-            .setContainerMimeType(CONTAINER_MIME)
-            .setFrameRate(fps.toFloat())
-            .setInitializationData(if (frameCodec == XmFrames.CODEC_H265) listOf(csd.reduce(ByteArray::plus)) else csd)
-        var width = frame.width ?: 0
-        var height = frame.height ?: 0
-        if (frameCodec == XmFrames.CODEC_H264) {
-            runCatching {
-                val sps = csd[0]
-                val parsed = NalUnitUtil.parseSpsNalUnit(sps, 4, sps.size)
-                width = parsed.width
-                height = parsed.height
-                builder.setPixelWidthHeightRatio(parsed.pixelWidthHeightRatio)
-                builder.setCodecs(
-                    CodecSpecificDataUtil.buildAvcCodecString(
-                        parsed.profileIdc,
-                        parsed.constraintsFlagsAndReservedZero2Bits,
-                        parsed.levelIdc,
-                    ),
-                )
-            }
-        }
-        if (width > 0 && height > 0) builder.setWidth(width).setHeight(height)
+        val format = XmVideoFormat.fromKeyFrame(frame, payload, fps) ?: return null
         val track = video ?: output.track(0, C.TRACK_TYPE_VIDEO).also {
             output.endTracks()
             output.seekMap(SeekMap.Unseekable(C.TIME_UNSET))
         }
-        track.format(builder.build())
+        track.format(format)
         video = track
-        codec = frameCodec
+        codec = frame.codec
         return Unit
     }
 
@@ -154,7 +118,6 @@ class XmFrameExtractor : Extractor {
     override fun release() = Unit
 
     companion object {
-        const val CONTAINER_MIME = "video/x-xiongmai"
         private const val DEFAULT_FPS = 25
         private const val SNIFF_BYTES = 256
         private const val MAX_FRAME = 8 * 1024 * 1024
