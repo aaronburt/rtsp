@@ -7,6 +7,8 @@ import uk.co.aaronburt.rtsp.discovery.CameraDiscovery
 import uk.co.aaronburt.rtsp.discovery.NoCameraDiscovery
 import uk.co.aaronburt.rtsp.playback.NoPlayback
 import uk.co.aaronburt.rtsp.playback.PlaybackBackendProvider
+import uk.co.aaronburt.rtsp.ptz.NoPtz
+import uk.co.aaronburt.rtsp.ptz.PtzConnector
 import uk.co.aaronburt.rtsp.recording.NoRecordingController
 import uk.co.aaronburt.rtsp.security.AppLock
 import uk.co.aaronburt.rtsp.security.InMemoryAppLockStore
@@ -39,6 +41,7 @@ class AppContainer(
     val appLock: AppLock = AppLock(InMemoryAppLockStore()),
     val cameraDiscovery: CameraDiscovery = NoCameraDiscovery,
     val playbackBackends: PlaybackBackendProvider = NoPlayback,
+    val ptzConnector: PtzConnector = NoPtz,
 ) {
     val cameraRepository: CameraRepository = SnapshotPruningRepository(repository, snapshotStore)
 

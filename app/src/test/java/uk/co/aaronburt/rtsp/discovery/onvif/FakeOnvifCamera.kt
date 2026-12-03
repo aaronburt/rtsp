@@ -19,6 +19,8 @@ class FakeOnvifCamera(
     // A plain socket server: unit tests compile against android.jar, which has no com.sun.net.httpserver.
     private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
     val requests = mutableListOf<String>()
+    /** The Body element of each request, as text, for checking PTZ arguments. */
+    val bodies = mutableListOf<String>()
     private var lastToken: String = ""
     val url: String get() = "http://127.0.0.1:${server.localPort}/onvif/device_service"
 
@@ -44,7 +46,10 @@ class FakeOnvifCamera(
 
         val root = OnvifXml.parse(body)
         val operation = root.child("Body")!!.children().first().name
-        synchronized(requests) { requests += operation }
+        synchronized(requests) {
+            requests += operation
+            bodies += body.substringAfter("Body>").substringBeforeLast("</")
+        }
         root.descendant("ProfileToken")?.let { lastToken = it.text }
         var extraHeader = ""
         val (code, response) = when {
@@ -96,6 +101,13 @@ class FakeOnvifCamera(
         "GetProfiles" -> PROFILES
         "GetStreamUri" -> """<trt:GetStreamUriResponse><trt:MediaUri>
             <tt:Uri>rtsp://$streamHost:554/Streaming/Channels/STREAM</tt:Uri></trt:MediaUri></trt:GetStreamUriResponse>"""
+        "ContinuousMove" -> "<tptz:ContinuousMoveResponse/>"
+        "Stop" -> "<tptz:StopResponse/>"
+        "GotoPreset" -> "<tptz:GotoPresetResponse/>"
+        "GetPresets" -> """<tptz:GetPresetsResponse>
+            <tptz:Preset token="1"><tt:Name>Driveway</tt:Name></tptz:Preset>
+            <tptz:Preset token="2"><tt:Name></tt:Name></tptz:Preset>
+            </tptz:GetPresetsResponse>"""
         else -> "<s:Fault><s:Code><s:Value>s:Receiver</s:Value></s:Code><s:Reason><s:Text>Unsupported</s:Text></s:Reason></s:Fault>"
     }.replace("STREAM", if (lastToken == "Profile_2") "102" else "101")
 

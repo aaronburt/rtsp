@@ -7,10 +7,16 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +27,10 @@ import uk.co.aaronburt.rtsp.data.AppContainer
 import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.data.CameraRepository
 import uk.co.aaronburt.rtsp.player.StreamQuality
+import uk.co.aaronburt.rtsp.ptz.NoPtz
+import uk.co.aaronburt.rtsp.ptz.PtzConnector
+import uk.co.aaronburt.rtsp.ptz.PtzController
+import uk.co.aaronburt.rtsp.ptz.PtzPreset
 import uk.co.aaronburt.rtsp.player.StreamStatus
 import uk.co.aaronburt.rtsp.recording.NoRecordingController
 import uk.co.aaronburt.rtsp.recording.RecordingController
@@ -34,14 +44,30 @@ data class LiveState(
     val recordingSeconds: Int = 0,
     val recordingError: String? = null,
     val detailsOpen: Boolean = false,
+    /** True once the camera has answered with PTZ controls. */
+    val ptzAvailable: Boolean = false,
+    val ptzPresets: List<PtzPreset> = emptyList(),
+    val ptzError: String? = null,
 )
+
+private sealed interface PtzCommand {
+    data class Move(val pan: Float, val tilt: Float, val zoom: Float) : PtzCommand
+    data object Stop : PtzCommand
+    data class Preset(val token: String) : PtzCommand
+}
 
 class LiveViewModel(
     private val cameraId: String,
     private val repository: CameraRepository,
     private val recorder: RecordingController = NoRecordingController,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val ptzConnector: PtzConnector = NoPtz,
 ) : ViewModel() {
+    // Conflated, so a held joystick never queues up stale moves: only the newest command is sent.
+    private val ptzCommands = Channel<PtzCommand>(Channel.CONFLATED)
+    @Volatile private var ptzController: PtzController? = null
+    @Volatile private var ptzMoving = false
+
     private val mutableState = MutableStateFlow(
         LiveState(
             camera = repository.get(cameraId),
@@ -52,6 +78,7 @@ class LiveViewModel(
 
     init {
         observeRecording()
+        connectPtz()
         viewModelScope.launch {
             repository.cameras.collect { cameras ->
                 mutableState.update { it.copy(camera = cameras.firstOrNull { camera -> camera.id == cameraId }) }
@@ -84,6 +111,64 @@ class LiveViewModel(
                 delay(1000)
             }
         }
+    }
+
+    private fun connectPtz() {
+        viewModelScope.launch {
+            val camera = repository.cameras.mapNotNull { cameras -> cameras.firstOrNull { it.id == cameraId } }.first()
+            val controller = try {
+                ptzConnector.connect(camera)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } ?: return@launch
+            ptzController = controller
+            mutableState.update { it.copy(ptzAvailable = true) }
+            launch { sendPtzCommands(controller) }
+            val presets = runCatching { controller.presets() }.getOrDefault(emptyList())
+            mutableState.update { it.copy(ptzPresets = presets) }
+        }
+    }
+
+    private suspend fun sendPtzCommands(controller: PtzController) {
+        for (command in ptzCommands) {
+            try {
+                when (command) {
+                    is PtzCommand.Move -> controller.move(command.pan, command.tilt, command.zoom)
+                    PtzCommand.Stop -> controller.stop()
+                    is PtzCommand.Preset -> controller.gotoPreset(command.token)
+                }
+                ptzMoving = command is PtzCommand.Move
+                if (mutableState.value.ptzError != null) mutableState.update { it.copy(ptzError = null) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                mutableState.update { it.copy(ptzError = e.message ?: "The camera did not accept the command") }
+            }
+        }
+    }
+
+    /** Starts or changes a continuous move; speeds run from -1 to 1. */
+    fun ptzMove(pan: Float, tilt: Float, zoom: Float = 0f) {
+        if (!mutableState.value.ptzAvailable) return
+        ptzCommands.trySend(if (pan == 0f && tilt == 0f && zoom == 0f) PtzCommand.Stop else PtzCommand.Move(pan, tilt, zoom))
+    }
+
+    fun ptzStop() {
+        if (mutableState.value.ptzAvailable) ptzCommands.trySend(PtzCommand.Stop)
+    }
+
+    fun ptzGotoPreset(token: String) {
+        if (mutableState.value.ptzAvailable) ptzCommands.trySend(PtzCommand.Preset(token))
+    }
+
+    override fun onCleared() {
+        ptzCommands.close()
+        // Leaving the screen mid-move would otherwise leave the camera turning, so stop it on a scope
+        // that outlives this view model.
+        val controller = ptzController ?: return
+        if (ptzMoving) CoroutineScope(Dispatchers.IO).launch { runCatching { controller.stop() } }
     }
 
     fun setQuality(quality: StreamQuality) {
@@ -127,7 +212,12 @@ class LiveViewModel(
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val handle: SavedStateHandle = createSavedStateHandle()
-                LiveViewModel(checkNotNull(handle[ARG_ID]), container.cameraRepository, container.recordingController)
+                LiveViewModel(
+                    cameraId = checkNotNull(handle[ARG_ID]),
+                    repository = container.cameraRepository,
+                    recorder = container.recordingController,
+                    ptzConnector = container.ptzConnector,
+                )
             }
         }
     }

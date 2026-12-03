@@ -245,6 +245,15 @@ fun LiveScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                if (state.ptzAvailable) {
+                    PtzPanel(
+                        presets = state.ptzPresets,
+                        error = state.ptzError,
+                        onMove = viewModel::ptzMove,
+                        onStop = viewModel::ptzStop,
+                        onPreset = viewModel::ptzGotoPreset,
+                    )
+                }
                 if (pictureInPicture.supported) {
                     ActionButton(
                         icon = R.drawable.ic_picture_in_picture,
