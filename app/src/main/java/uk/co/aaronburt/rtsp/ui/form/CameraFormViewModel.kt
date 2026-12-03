@@ -18,6 +18,11 @@ import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.data.CameraRepository
 import uk.co.aaronburt.rtsp.data.Transport
 import uk.co.aaronburt.rtsp.data.splitCredentials
+import uk.co.aaronburt.rtsp.discovery.CameraDiscovery
+import uk.co.aaronburt.rtsp.discovery.DiscoveredCamera
+import uk.co.aaronburt.rtsp.discovery.NoCameraDiscovery
+import uk.co.aaronburt.rtsp.discovery.NoLocalNetworkException
+import uk.co.aaronburt.rtsp.discovery.StreamLookup
 import uk.co.aaronburt.rtsp.player.isRtspUrl
 import uk.co.aaronburt.rtsp.player.CameraConnectionTester
 import uk.co.aaronburt.rtsp.player.ConnectionResult
@@ -43,6 +48,17 @@ fun validateForm(name: String, url: String, subUrl: String = ""): FormErrors = F
     subUrlInvalid = subUrl.isNotBlank() && !isValidRtsp(subUrl),
 )
 
+data class DiscoveryState(
+    val scanning: Boolean = false,
+    val scanned: Boolean = false,
+    val cameras: List<DiscoveredCamera> = emptyList(),
+    /** The camera whose streams are being looked up. */
+    val resolvingHost: String? = null,
+    /** The camera whose streams were filled into the form. */
+    val selectedHost: String? = null,
+    val message: String? = null,
+)
+
 data class FormState(
     val editingId: String? = null,
     val name: String = "",
@@ -58,6 +74,7 @@ data class FormState(
     val showErrors: Boolean = false,
     val testing: Boolean = false,
     val connectionResult: ConnectionResult? = null,
+    val discovery: DiscoveryState = DiscoveryState(),
 ) {
     val isEdit: Boolean get() = editingId != null
 }
@@ -67,8 +84,11 @@ class CameraFormViewModel(
     private val repository: CameraRepository,
     private val connectionTester: CameraConnectionTester = NoConnectionTester,
     defaults: StreamDefaults = StreamDefaults(),
+    private val discovery: CameraDiscovery = NoCameraDiscovery,
 ) : ViewModel() {
     private var testJob: Job? = null
+    private var scanJob: Job? = null
+    private var lookupJob: Job? = null
     private val existing = editingId?.let(repository::get)
     private val mutableState = MutableStateFlow(
         existing?.let {
@@ -138,6 +158,70 @@ class CameraFormViewModel(
         }
     }
 
+    /** Scans the local network for cameras. Runs only while the form is open and stops when it closes. */
+    fun scanNetwork() {
+        scanJob?.cancel()
+        lookupJob?.cancel()
+        mutableState.update { it.copy(discovery = DiscoveryState(scanning = true)) }
+        scanJob = viewModelScope.launch {
+            val message = try {
+                discovery.scan().collect { found -> updateDiscovery { it.copy(cameras = it.cameras.including(found)) } }
+                null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: NoLocalNetworkException) {
+                e.message
+            } catch (_: Exception) {
+                "The network scan stopped early."
+            }
+            updateDiscovery { current ->
+                current.copy(
+                    scanning = false,
+                    scanned = true,
+                    message = message ?: if (current.cameras.isEmpty()) NOTHING_FOUND else null,
+                )
+            }
+        }
+    }
+
+    /** Fills the form with [camera]'s stream URLs, asking it over ONVIF with the username and password entered. */
+    fun useDiscoveredCamera(camera: DiscoveredCamera) {
+        lookupJob?.cancel()
+        val current = applyCredentials(mutableState.value)
+        mutableState.value = current.copy(
+            discovery = current.discovery.copy(resolvingHost = camera.host, message = null),
+        )
+        lookupJob = viewModelScope.launch {
+            val result = try {
+                discovery.lookUpStreams(camera, current.username, current.password)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                StreamLookup.Failed("Could not read the camera's streams.")
+            }
+            when (result) {
+                is StreamLookup.Found -> {
+                    val main = splitCredentials(result.streams.mainUrl)
+                    val sub = splitCredentials(result.streams.subUrl.orEmpty())
+                    change { form ->
+                        form.copy(
+                            name = form.name.ifBlank { result.streams.name ?: camera.title },
+                            url = main.url,
+                            subUrl = sub.url,
+                            username = form.username.ifBlank { main.username.orEmpty() },
+                            password = form.password.ifEmpty { main.password.orEmpty() },
+                            discovery = form.discovery.copy(resolvingHost = null, selectedHost = camera.host, message = null),
+                        )
+                    }
+                }
+                StreamLookup.NeedsCredentials -> updateDiscovery {
+                    it.copy(resolvingHost = null, message = "Enter the camera's username and password below, then tap it again.")
+                }
+                is StreamLookup.Failed -> updateDiscovery { it.copy(resolvingHost = null, message = result.reason) }
+            }
+        }
+    }
+
     fun save(): Boolean {
         val current = applyCredentials(mutableState.value)
         val errors = validateForm(current.name, current.url, current.subUrl)
@@ -164,6 +248,10 @@ class CameraFormViewModel(
         editingId?.let(repository::delete)
     }
 
+    private fun updateDiscovery(transform: (DiscoveryState) -> DiscoveryState) {
+        mutableState.update { it.copy(discovery = transform(it.discovery)) }
+    }
+
     private fun change(transform: (FormState) -> FormState) {
         testJob?.cancel()
         mutableState.update { current ->
@@ -183,15 +271,27 @@ class CameraFormViewModel(
 
     companion object {
         const val ARG_ID = "id"
+        internal const val NOTHING_FOUND =
+            "No cameras found. Check you are on the same Wi-Fi as your cameras, or enter the URL yourself."
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val handle: SavedStateHandle = createSavedStateHandle()
                 CameraFormViewModel(
                     handle.get<String>(ARG_ID), container.cameraRepository, container.connectionTester,
-                    container.streamDefaults.defaults.value,
+                    container.streamDefaults.defaults.value, container.cameraDiscovery,
                 )
             }
         }
     }
 }
+
+/** Adds [found] to the list, merging it into an earlier report of the same host. ONVIF cameras sort first. */
+internal fun List<DiscoveredCamera>.including(found: DiscoveredCamera): List<DiscoveredCamera> {
+    val index = indexOfFirst { it.host == found.host }
+    val merged = if (index < 0) this + found else toMutableList().also { it[index] = it[index].mergedWith(found) }
+    return merged.sortedWith(compareByDescending<DiscoveredCamera> { it.supportsOnvif }.thenBy { hostSortKey(it.host) })
+}
+
+private fun hostSortKey(host: String): Long =
+    host.split('.').takeIf { it.size == 4 }?.fold(0L) { acc, part -> acc * 256 + (part.toLongOrNull() ?: 0) } ?: Long.MAX_VALUE

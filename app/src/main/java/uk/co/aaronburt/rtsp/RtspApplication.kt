@@ -10,6 +10,8 @@ import androidx.glance.appwidget.updateAll
 import uk.co.aaronburt.rtsp.data.AppContainer
 import uk.co.aaronburt.rtsp.data.PersistentCameraRepository
 import uk.co.aaronburt.rtsp.data.MonitoredCameraRepository
+import uk.co.aaronburt.rtsp.discovery.AndroidLocalNetwork
+import uk.co.aaronburt.rtsp.discovery.NetworkCameraDiscovery
 import uk.co.aaronburt.rtsp.player.Media3ConnectionTester
 import uk.co.aaronburt.rtsp.player.StreamQuality
 import uk.co.aaronburt.rtsp.recording.FileRecordingStore
@@ -54,6 +56,7 @@ class RtspApplication : Application() {
             connectionTester = connectionTester,
             streamDefaults = SharedStreamDefaultsPreferences.create(this),
             appLock = AppLock(SharedAppLockStore.create(this)),
+            cameraDiscovery = NetworkCameraDiscovery(AndroidLocalNetwork(this)),
         )
         Updater.start(this)
         startWidgetUpdates()
