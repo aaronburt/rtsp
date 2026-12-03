@@ -31,6 +31,11 @@ class OnvifException(message: String, val kind: Kind, cause: Throwable? = null) 
  *
  * [clockOffset] is the camera's clock minus ours. Cameras reject a UsernameToken whose Created time is
  * far from their own clock, so [OnvifDevice.syncClock] sets it before the first authenticated call.
+ * Some cameras (TP-Link Tapo among them) check Created against their local time rather than UTC, so
+ * when a token is refused the call is retried once with each of [alternativeClockOffsets], and the
+ * offset that works is kept for later calls.
+ *
+ * Every attempt carries a fresh nonce: cameras with replay protection refuse a nonce they have seen.
  */
 class OnvifSoapClient(
     private val credentials: OnvifCredentials?,
@@ -40,19 +45,37 @@ class OnvifSoapClient(
     @Volatile
     var clockOffset: Duration = Duration.ZERO
 
+    @Volatile
+    var alternativeClockOffsets: List<Duration> = emptyList()
+
     /** Calls [url] with [body] inside a SOAP envelope and returns the response's Body element. */
     suspend fun call(url: String, body: String, authenticate: Boolean = true): Element = withContext(Dispatchers.IO) {
         val creds = credentials?.takeIf { authenticate && !it.isBlank }
-        val header = creds?.let { WsSecurity.header(it, now().plus(clockOffset)) }.orEmpty()
-        val envelope = envelope(header, body)
+            ?: return@withContext attempt(url, body, null, Duration.ZERO)
+        val offsets = (listOf(clockOffset) + alternativeClockOffsets).distinct()
+        var refused: OnvifException? = null
+        for (offset in offsets) {
+            try {
+                return@withContext attempt(url, body, creds, offset).also { clockOffset = offset }
+            } catch (e: OnvifException) {
+                if (e.kind != OnvifException.Kind.Unauthorized) throw e
+                refused = refused ?: e
+            }
+        }
+        throw refused!!
+    }
 
-        var response = post(url, envelope, authorization = null)
+    private fun attempt(url: String, body: String, creds: OnvifCredentials?, offset: Duration): Element {
+        // A new envelope, and so a new nonce, for every request, including the HTTP Digest retry.
+        fun envelope() = envelope(creds?.let { WsSecurity.header(it, now().plus(offset)) }.orEmpty(), body)
+
+        var response = post(url, envelope(), authorization = null)
         if (response.code == HttpURLConnection.HTTP_UNAUTHORIZED && creds != null) {
             val challenge = response.challenges.firstNotNullOfOrNull(HttpDigest::parseChallenge)
             if (challenge != null) {
                 val uri = URL(url).let { it.file.ifEmpty { "/" } }
                 val authorization = HttpDigest.authorization("POST", uri, creds.username, creds.password, challenge)
-                response = post(url, envelope, authorization)
+                response = post(url, envelope(), authorization)
             }
         }
         if (response.code == HttpURLConnection.HTTP_UNAUTHORIZED || response.code == HttpURLConnection.HTTP_FORBIDDEN) {
@@ -68,7 +91,7 @@ class OnvifSoapClient(
         if (response.code !in 200..299) {
             throw OnvifException("Camera answered HTTP ${response.code}", OnvifException.Kind.BadResponse)
         }
-        responseBody
+        return responseBody
     }
 
     private class HttpResponse(val code: Int, val body: String, val challenges: List<String>)

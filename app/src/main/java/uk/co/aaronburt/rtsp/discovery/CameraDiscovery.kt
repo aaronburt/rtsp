@@ -113,17 +113,27 @@ class NetworkCameraDiscovery(
     override suspend fun lookUpStreams(camera: DiscoveredCamera, username: String, password: String): StreamLookup {
         val credentials = OnvifCredentials(username.trim(), password)
         val guess = guessedStreams(camera)
-        // A camera found only by the port scan may still speak ONVIF on the usual path.
-        val onvifUrl = camera.onvifUrl ?: OnvifDevice.defaultDeviceUrl(camera.host)
+        // A camera found only by the port scan may still speak ONVIF on one of the usual ports.
+        val onvifUrls = camera.onvifUrl?.let(::listOf) ?: candidatePorts(camera).map { OnvifDevice.defaultDeviceUrl(camera.host, it) }
         return try {
-            StreamLookup.Found(onvifStreams(onvifUrl, credentials, camera))
+            var lastError: OnvifException? = null
+            for (url in onvifUrls) {
+                try {
+                    return StreamLookup.Found(onvifStreams(url, credentials, camera))
+                } catch (e: OnvifException) {
+                    // A closed port or a web server that is not ONVIF: try the next port.
+                    val notOnvif = e.kind == OnvifException.Kind.Network || e.kind == OnvifException.Kind.BadResponse
+                    if (camera.onvifUrl != null || !notOnvif) throw e
+                    lastError = e
+                }
+            }
+            throw lastError ?: OnvifException("No ONVIF service found", OnvifException.Kind.Network)
         } catch (e: CancellationException) {
             throw e
         } catch (e: OnvifException) {
             when {
                 e.kind == OnvifException.Kind.Unauthorized && credentials.isBlank -> StreamLookup.NeedsCredentials(guess)
-                e.kind == OnvifException.Kind.Unauthorized ->
-                    StreamLookup.Found(guess, "The camera rejected that username or password, so its usual stream address was filled in instead.")
+                e.kind == OnvifException.Kind.Unauthorized -> StreamLookup.Found(guess, rejectedMessage(camera))
                 camera.onvifUrl == null -> StreamLookup.Found(guess)
                 else -> StreamLookup.Found(guess, "Could not read the camera's streams over ONVIF (${e.message}), so its usual stream address was filled in instead.")
             }
@@ -131,6 +141,20 @@ class NetworkCameraDiscovery(
             // Anything else (an odd response, a platform quirk) still leaves the form with an address to edit.
             val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
             StreamLookup.Found(guess, "Could not read the camera's streams over ONVIF ($detail), so its usual stream address was filled in instead.")
+        }
+    }
+
+    /** Tapo cameras serve ONVIF on 2020, so try that first for them. */
+    private fun candidatePorts(camera: DiscoveredCamera): List<Int> =
+        if (camera.brand == CameraBrand.Tapo) listOf(2020) + (OnvifDevice.COMMON_PORTS - 2020) else OnvifDevice.COMMON_PORTS
+
+    private fun rejectedMessage(camera: DiscoveredCamera): String {
+        val tapo = camera.brand == CameraBrand.Tapo || camera.onvifUrl?.contains(":2020/") == true
+        return if (tapo) {
+            "The camera rejected that username or password. Tapo cameras need the Camera Account from Advanced " +
+                "settings in the Tapo app, not your TP-Link login. Its usual stream address was filled in instead."
+        } else {
+            "The camera rejected that username or password, so its usual stream address was filled in instead."
         }
     }
 
@@ -165,7 +189,8 @@ internal fun WsDiscoveryReply.toCamera(): DiscoveredCamera {
     return DiscoveredCamera(
         host = host,
         name = match.name,
-        brand = match.brandHint(),
+        // Tapo cameras call themselves "TP-IPC" or nothing useful, but always serve ONVIF on port 2020.
+        brand = match.brandHint() ?: CameraBrand.Tapo.takeIf { url?.let { runCatching { java.net.URI(it).port }.getOrNull() } == 2020 },
         onvifUrl = url,
     )
 }

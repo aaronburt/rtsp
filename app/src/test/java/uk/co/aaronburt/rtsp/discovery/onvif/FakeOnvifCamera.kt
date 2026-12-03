@@ -3,19 +3,34 @@ package uk.co.aaronburt.rtsp.discovery.onvif
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.Base64
 import kotlin.concurrent.thread
 
 /**
  * A minimal ONVIF camera on localhost. It checks the WS-Security password digest like a real camera,
  * and with [requireHttpDigest] it also answers 401 with a Digest challenge until one is sent.
+ *
+ * With [tokenClock] set, it reports [clock] from GetSystemDateAndTime and refuses a token whose Created
+ * time is more than five minutes from it, or whose nonce it has already seen. [TokenClock.Local] checks
+ * Created against the local time read as UTC, as TP-Link Tapo cameras do; see [tapo].
  */
 class FakeOnvifCamera(
     private val username: String = "admin",
     private val password: String = "secret",
     private val requireHttpDigest: Boolean = false,
     private val streamHost: String = "0.0.0.0",
+    private val tokenClock: TokenClock = TokenClock.Unchecked,
+    private val clock: () -> Instant = Instant::now,
+    private val utcOffset: Duration = Duration.ZERO,
+    /** Answer GetDeviceInformation with NotAuthorized even for a good token, as some Tapo firmware does. */
+    private val restrictDeviceInformation: Boolean = false,
 ) : AutoCloseable {
+    enum class TokenClock { Unchecked, Utc, Local }
+
+    private val seenNonces = mutableSetOf<String>()
     // A plain socket server: unit tests compile against android.jar, which has no com.sun.net.httpserver.
     private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
     val requests = mutableListOf<String>()
@@ -53,12 +68,13 @@ class FakeOnvifCamera(
         root.descendant("ProfileToken")?.let { lastToken = it.text }
         var extraHeader = ""
         val (code, response) = when {
-            operation == "GetSystemDateAndTime" -> 200 to envelope(DATE_TIME)
+            operation == "GetSystemDateAndTime" -> 200 to envelope(dateTime())
             requireHttpDigest && headers["authorization"]?.startsWith("Digest") != true -> {
                 extraHeader = "WWW-Authenticate: Digest realm=\"cam\", nonce=\"abc\", qop=\"auth\"\r\n"
                 401 to ""
             }
             !validToken(body) -> 400 to envelope(NOT_AUTHORIZED)
+            restrictDeviceInformation && operation == "GetDeviceInformation" -> 400 to envelope(NOT_AUTHORIZED)
             else -> 200 to envelope(respond(operation))
         }
         val bytes = response.toByteArray()
@@ -85,8 +101,26 @@ class FakeOnvifCamera(
         val token = OnvifXml.parse(body).descendant("UsernameToken") ?: return false
         val nonce = Base64.getDecoder().decode(token.child("Nonce")!!.text)
         val created = token.child("Created")!!.text
-        return token.child("Username")!!.text == username &&
+        val digestOk = token.child("Username")!!.text == username &&
             token.child("Password")!!.text == WsSecurity.passwordDigest(nonce, created, password)
+        if (!digestOk || tokenClock == TokenClock.Unchecked) return digestOk
+        if (!synchronized(seenNonces) { seenNonces.add(token.child("Nonce")!!.text) }) return false
+        val reference = if (tokenClock == TokenClock.Local) clock().plus(utcOffset) else clock()
+        return Duration.between(Instant.parse(created), reference).abs() <= Duration.ofMinutes(5)
+    }
+
+    private fun dateTime(): String {
+        if (tokenClock == TokenClock.Unchecked) return DATE_TIME
+        fun block(element: String, instant: Instant): String {
+            val t = instant.atOffset(ZoneOffset.UTC)
+            return "<tt:$element><tt:Time><tt:Hour>${t.hour}</tt:Hour><tt:Minute>${t.minute}</tt:Minute>" +
+                "<tt:Second>${t.second}</tt:Second></tt:Time><tt:Date><tt:Year>${t.year}</tt:Year>" +
+                "<tt:Month>${t.monthValue}</tt:Month><tt:Day>${t.dayOfMonth}</tt:Day></tt:Date></tt:$element>"
+        }
+        val now = clock()
+        return "<tds:GetSystemDateAndTimeResponse><tds:SystemDateAndTime><tt:DateTimeType>NTP</tt:DateTimeType>" +
+            block("UTCDateTime", now) + block("LocalDateTime", now.plus(utcOffset)) +
+            "</tds:SystemDateAndTime></tds:GetSystemDateAndTimeResponse>"
     }
 
     private fun respond(operation: String): String = when (operation) {
@@ -116,6 +150,20 @@ class FakeOnvifCamera(
     override fun close() = server.close()
 
     companion object {
+        /**
+         * A Tapo-style camera: its clock runs [drift] from ours, it is in a UTC+2 time zone, it checks
+         * tokens against local time, refuses reused nonces and restricts GetDeviceInformation.
+         */
+        fun tapo(drift: Duration = Duration.ofMinutes(-17)) = FakeOnvifCamera(
+            username = "tapocam",
+            password = "camera-account",
+            tokenClock = TokenClock.Local,
+            clock = { Instant.now().plus(drift) },
+            utcOffset = Duration.ofHours(2),
+            restrictDeviceInformation = true,
+            streamHost = "0.0.0.0",
+        )
+
         const val DATE_TIME = """<tds:GetSystemDateAndTimeResponse><tds:SystemDateAndTime>
             <tt:DateTimeType>NTP</tt:DateTimeType><tt:UTCDateTime>
             <tt:Time><tt:Hour>10</tt:Hour><tt:Minute>30</tt:Minute><tt:Second>5</tt:Second></tt:Time>
