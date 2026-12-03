@@ -197,7 +197,7 @@ fun CameraBackupSection(repository: CameraRepository) {
 
     if (backupPages.isNotEmpty()) {
         val first = backupPages.first()
-        val bitmap = remember(first) { CameraBackupImages.qrBitmap(first) }
+        val bitmap = remember(first) { CameraBackupImages.qrBitmap(first, context) }
         AlertDialog(
             onDismissRequest = {
                 if (!busy) {
