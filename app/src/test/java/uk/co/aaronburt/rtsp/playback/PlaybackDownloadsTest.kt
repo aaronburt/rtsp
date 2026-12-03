@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -55,12 +55,12 @@ class PlaybackDownloadsTest {
         val downloads = PlaybackDownloads(NoRecordingStore, backgroundScope)
 
         downloads.start("cam", "Drive DVR", backend, emptyList(), from, to)
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(DownloadStatus.Running("cam", 30, 120), downloads.status.value)
         assertEquals(0.25f, (downloads.status.value as DownloadStatus.Running).fraction, 0.001f)
 
         finish.complete(Unit)
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(DownloadStatus.Done("cam", 1), downloads.status.value)
         assertEquals(listOf("Drive DVR"), backend.titles)
         assertTrue(backend.stores.single() === NoRecordingStore)
@@ -73,7 +73,7 @@ class PlaybackDownloadsTest {
     fun aFailureIsReportedWithItsMessage() = runTest {
         val downloads = PlaybackDownloads(NoRecordingStore, backgroundScope)
         downloads.start("cam", "Drive DVR", Backend { throw PlaybackException("Disk full", PlaybackException.Kind.Failed) }, emptyList(), from, to)
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(DownloadStatus.Failed("cam", "Disk full"), downloads.status.value)
     }
 
@@ -82,11 +82,11 @@ class PlaybackDownloadsTest {
         val never = CompletableDeferred<Unit>()
         val downloads = PlaybackDownloads(NoRecordingStore, backgroundScope)
         downloads.start("cam", "Drive DVR", Backend { never.await(); 1 }, emptyList(), from, to)
-        advanceUntilIdle()
+        runCurrent()
         assertTrue(downloads.status.value is DownloadStatus.Running)
 
         downloads.cancel()
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(DownloadStatus.Idle, downloads.status.value)
     }
 
@@ -98,7 +98,7 @@ class PlaybackDownloadsTest {
         val second = Backend { 1 }
         downloads.start("cam", "One", first, emptyList(), from, to)
         downloads.start("other", "Two", second, emptyList(), from, to)
-        advanceUntilIdle()
+        runCurrent()
         assertTrue(second.titles.isEmpty())
         assertEquals(DownloadStatus.Running("cam", 0, 0), downloads.status.value)
     }
@@ -108,7 +108,7 @@ class PlaybackDownloadsTest {
         val never = CompletableDeferred<Unit>()
         val downloads = PlaybackDownloads(NoRecordingStore, backgroundScope)
         downloads.start("cam", "Drive DVR", Backend { never.await(); 1 }, emptyList(), from, to)
-        advanceUntilIdle()
+        runCurrent()
         downloads.dismiss()
         assertTrue(downloads.status.value is DownloadStatus.Running)
     }
