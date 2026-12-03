@@ -12,6 +12,7 @@ Usage:
   python probe_dvr.py                    # discover, try user "admin" with a blank password
   python probe_dvr.py --host 192.168.1.10
   python probe_dvr.py --host 192.168.1.10 --user admin --ask-password
+  python probe_dvr.py --host 192.168.1.10 --ask-password --try-playback
   python probe_dvr.py --subnet 192.168.0.0/16   # networks wider than a /24
 The password is never printed. Paste the output (it contains no secrets) into the thread.
 """
@@ -149,6 +150,17 @@ class Dvrip:
         text = bytes(b for b in body if b >= 32 or b in (9, 10, 13)).decode("latin1")
         return json.loads(text, strict=False)
 
+    def send_only(self, msg, data):
+        payload = json.dumps(data).encode()
+        self.sock.sendall(struct.pack("<BB2xII2xHI", 255, 0, self.session, self.seq, msg, len(payload) + 2)
+                          + payload + b"\x0a\x00")
+        self.seq += 1
+
+    def read_packet(self):
+        head = self._recv(20)
+        _, _, _, _, msgid, length = struct.unpack("<BB2xII2xHI", head)
+        return msgid, self._recv(length)
+
     def sid(self):
         return "0x%08X" % self.session
 
@@ -168,7 +180,77 @@ class Dvrip:
             "Event": "*", "StreamType": "0x00000000", "Type": ftype}})
 
 
-def probe_dvrip(host, user, password):
+def xm_datetime(value):
+    try:
+        return dt.datetime(((value >> 26) & 0x3F) + 2000, (value >> 22) & 0xF, (value >> 17) & 0x1F,
+                           (value >> 12) & 0x1F, (value >> 6) & 0x3F, value & 0x3F).isoformat(sep=" ")
+    except ValueError:
+        return f"raw {value:#x}"
+
+
+def try_playback(c, item, offset_s=120, seconds=8.0):
+    """Plays a few seconds of one recording and reports what arrives. Nothing is saved."""
+    begin = dt.datetime.strptime(item["BeginTime"], "%Y-%m-%d %H:%M:%S")
+    start = (begin + dt.timedelta(seconds=offset_s)).strftime("%Y-%m-%d %H:%M:%S")
+    params = {"PlayMode": "ByName", "FileName": item["FileName"], "StreamType": 0, "Value": 0, "TransMode": "TCP"}
+    body = {"Name": "OPPlayBack", "SessionID": c.sid(),
+            "OPPlayBack": {"Action": "Claim", "Parameter": params, "StartTime": start, "EndTime": item["EndTime"]}}
+    print(f"  Playback test: {item['FileName']} from {start} (file starts {item['BeginTime']})")
+    r = c.send(1424, body)
+    print(f"    Claim -> Ret {r.get('Ret')}")
+    body["OPPlayBack"]["Action"] = "Start"
+    c.send_only(1420, body)
+    import time as _t
+    deadline = _t.time() + seconds
+    msgids, media, buf = {}, 0, bytearray()
+    c.sock.settimeout(4)
+    try:
+        while _t.time() < deadline:
+            msgid, payload = c.read_packet()
+            msgids[msgid] = msgids.get(msgid, 0) + 1
+            if payload[:1] == b"{":
+                text = bytes(b for b in payload if b >= 32).decode("latin1")
+                print(f"    JSON reply (msg {msgid}): {text[:200]}")
+                continue
+            if not payload:
+                print(f"    End of stream marker (msg {msgid})")
+                break
+            media += len(payload)
+            if len(buf) < 2_000_000:
+                buf += payload
+    except OSError as e:
+        print(f"    read stopped: {e}")
+    print(f"    message ids seen: {msgids}, media bytes: {media}")
+    counts, first_i, i = {}, None, 0
+    while i + 16 <= len(buf):
+        if buf[i:i + 3] == b"\x00\x00\x01" and buf[i + 3] in (0xF9, 0xFA, 0xFC, 0xFD, 0xFE):
+            kind = buf[i + 3]
+            counts[hex(kind)] = counts.get(hex(kind), 0) + 1
+            if kind in (0xFC, 0xFE):
+                codec, fps, w, h, stamp, length = struct.unpack("<BBBBII", buf[i + 4:i + 16])
+                if first_i is None:
+                    first_i = dict(codec={1: "mpeg4", 2: "h264", 3: "h265"}.get(codec, codec), fps=fps,
+                                   width=w * 8, height=h * 8, time=xm_datetime(stamp), offset=i)
+                i += 16 + length
+            elif kind == 0xFD:
+                (length,) = struct.unpack("<I", buf[i + 4:i + 8])
+                i += 8 + length
+            else:
+                (length,) = struct.unpack("<H", buf[i + 6:i + 8])
+                i += 8 + length
+        else:
+            i += 1
+    print(f"    frame headers: {counts}")
+    print(f"    first I-frame: {first_i}")
+    print(f"    first bytes: {bytes(buf[:24]).hex()}")
+    try:
+        body["OPPlayBack"]["Action"] = "Stop"
+        c.send_only(1420, body)
+    except OSError:
+        pass
+
+
+def probe_dvrip(host, user, password, playback=False):
     try:
         c = Dvrip(host)
     except OSError as e:
@@ -204,6 +286,7 @@ def probe_dvrip(host, user, password):
         print(f"  Recorder clock: {t.get('OPTimeQuery')}  (PC clock: {end})")
     except Exception as e:  # noqa: BLE001
         print(f"  OPTimeQuery failed: {e}")
+    latest = None
     for ch in range(min(channels, 16)):
         for ftype in ("h264", "h265"):
             try:
@@ -218,7 +301,14 @@ def probe_dvrip(host, user, password):
             print(f"  ch{ch} {ftype}: {len(items)} files (first query page, max 64). First 3:")
             for it in items[:3]:
                 print("    " + json.dumps(it))
+            if playback and latest is None:
+                latest = items[-1]
             break
+    if playback:
+        if latest is None:
+            print("  Playback test skipped: no recordings found in the last 24 hours")
+        else:
+            try_playback(c, latest)
 
 
 def main():
@@ -226,6 +316,8 @@ def main():
     ap.add_argument("--host", help="recorder IP; skip discovery")
     ap.add_argument("--user", default="admin")
     ap.add_argument("--ask-password", action="store_true", help="prompt for the password (blank otherwise)")
+    ap.add_argument("--try-playback", action="store_true",
+                    help="also play ~8 seconds of the newest recording and report its format (nothing is saved)")
     ap.add_argument("--subnet", action="append", default=[],
                     help="extra network to scan, e.g. 192.168.0.0/16 (the default scans the /24 around each local IP)")
     a = ap.parse_args()
@@ -250,7 +342,7 @@ def main():
         print(f"\n=== {host} ===")
         print("  open ports: " + str([p for p in CHECK_PORTS if port_open(host, p, 1.0)]))
         probe_onvif(host, xaddrs.get(host, []))
-        probe_dvrip(host, a.user, password)
+        probe_dvrip(host, a.user, password, a.try_playback)
 
 
 if __name__ == "__main__":
