@@ -19,7 +19,9 @@ import argparse
 import base64
 import datetime as dt
 import getpass
+import gzip
 import hashlib
+import http.client
 import os
 import re
 import socket
@@ -86,6 +88,78 @@ def post(url, body, hdr="", timeout=5):
             return r.status, r.read().decode("utf-8", "replace"), dict(r.headers)
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode("utf-8", "replace"), dict(e.headers)
+
+
+APP_ENVELOPE = (
+    '<?xml version="1.0" encoding="UTF-8"?><s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" '
+    'xmlns:tds="http://www.onvif.org/ver10/device/wsdl" xmlns:trt="http://www.onvif.org/ver10/media/wsdl" '
+    'xmlns:tptz="http://www.onvif.org/ver20/ptz/wsdl" xmlns:tt="http://www.onvif.org/ver10/schema">'
+    "{header}<s:Body>{body}</s:Body></s:Envelope>"
+)
+
+
+class AppLikeClient:
+    """Sends requests the way the Android app's HttpURLConnection does: one kept-alive connection,
+    OkHttp's default headers and the app's envelope."""
+
+    def __init__(self, host, port):
+        self.conn = http.client.HTTPConnection(host, port, timeout=5)
+
+    def post(self, url, body, hdr=""):
+        path = urllib.request.urlparse(url).path or "/"
+        data = APP_ENVELOPE.format(header=hdr, body=body).encode()
+        self.conn.request("POST", path, body=data, headers={
+            "Content-Type": "application/soap+xml; charset=utf-8",
+            "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 14)",
+            "Connection": "Keep-Alive",
+            "Accept-Encoding": "gzip",
+        })
+        r = self.conn.getresponse()
+        raw = r.read()
+        if r.getheader("Content-Encoding", "").lower() == "gzip":
+            raw = gzip.decompress(raw)
+        return r.status, raw.decode("utf-8", "replace"), dict(r.getheaders())
+
+
+def app_mode(url, user, password):
+    parsed = urllib.request.urlparse(url)
+    client = AppLikeClient(parsed.hostname, parsed.port or 80)
+    print("\nApp-like run (one kept-alive connection, Android headers):")
+    code, payload, _ = client.post(url, "<tds:GetSystemDateAndTime/>")
+    print(f"  GetSystemDateAndTime -> {describe(code, payload)}")
+    utc = parse_time(ET.fromstring(payload), "UTCDateTime") if code == 200 else None
+    offset = (utc - dt.datetime.now(dt.timezone.utc)) if utc else dt.timedelta(0)
+
+    def auth():
+        when = (dt.datetime.now(dt.timezone.utc) + offset).replace(microsecond=0)
+        return header(user, password, when.strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+    steps = [
+        ("GetCapabilities", url, "<tds:GetCapabilities><tds:Category>All</tds:Category></tds:GetCapabilities>"),
+        ("GetProfiles", None, "<trt:GetProfiles/>"),
+        ("GetStreamUri", None, "<trt:GetStreamUri><trt:StreamSetup><tt:Stream>RTP-Unicast</tt:Stream><tt:Transport>"
+         "<tt:Protocol>RTSP</tt:Protocol></tt:Transport></trt:StreamSetup><trt:ProfileToken>{token}</trt:ProfileToken></trt:GetStreamUri>"),
+        ("GetDeviceInformation", url, "<tds:GetDeviceInformation/>"),
+    ]
+    media, token = url, ""
+    for name, target, body in steps:
+        try:
+            code, payload, headers = client.post(target or media, body.format(token=token), auth())
+        except (OSError, http.client.HTTPException) as e:
+            print(f"  {name} -> {e.__class__.__name__}: {e}")
+            return
+        print(f"  {name} -> {describe(code, payload)}")
+        if code != 200:
+            continue
+        root = ET.fromstring(payload)
+        if name == "GetCapabilities":
+            block = find(root, "Media")
+            media = (text(block, "XAddr") if block is not None else "") or url
+        elif name == "GetProfiles":
+            profiles = find_all(root, "Profiles")
+            token = profiles[0].get("token") if profiles else ""
+        elif name == "GetStreamUri":
+            print(f"    {mask(text(root, 'Uri'))}")
 
 
 def describe(code, payload):
@@ -161,6 +235,7 @@ def main():
     parser.add_argument("--port", type=int, help="ONVIF port (default: try 2020, 80, 8899, 8000, 8080)")
     parser.add_argument("--user")
     parser.add_argument("--discover", action="store_true", help="list ONVIF cameras on the network and exit")
+    parser.add_argument("--app", action="store_true", help="also repeat the app's exact request sequence")
     parser.add_argument("--max-attempts", type=int, default=6, help="most refused logins to send (default 6)")
     args = parser.parse_args()
 
@@ -240,6 +315,9 @@ def main():
 
     name, offset, millis, must_understand, caps = accepted
     print(f"\nAccepted: {name}")
+    if args.app:
+        app_mode(url, args.user, password)
+        return
 
     def call(target, body):
         when = dt.datetime.now(dt.timezone.utc) + offset
