@@ -176,6 +176,7 @@ fun RtspApp(
                     streamDefaults = container.streamDefaults,
                     cameraRepository = container.cameraRepository,
                     appLock = container.appLock,
+                    recordingFolders = container.recordingFolders,
                 )
             }
             composable(

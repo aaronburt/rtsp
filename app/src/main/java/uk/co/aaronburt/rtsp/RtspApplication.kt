@@ -14,7 +14,13 @@ import uk.co.aaronburt.rtsp.discovery.AndroidLocalNetwork
 import uk.co.aaronburt.rtsp.discovery.NetworkCameraDiscovery
 import uk.co.aaronburt.rtsp.player.Media3ConnectionTester
 import uk.co.aaronburt.rtsp.player.StreamQuality
+import androidx.core.content.FileProvider
+import uk.co.aaronburt.rtsp.recording.BackgroundRecordingController
+import uk.co.aaronburt.rtsp.recording.DocumentTreeRecordingStore
 import uk.co.aaronburt.rtsp.recording.FileRecordingStore
+import uk.co.aaronburt.rtsp.recording.RecordingLibrary
+import uk.co.aaronburt.rtsp.recording.RecordingService
+import uk.co.aaronburt.rtsp.recording.SharedRecordingFolderPreference
 import uk.co.aaronburt.rtsp.recording.StreamRecorder
 import uk.co.aaronburt.rtsp.security.AppLock
 import uk.co.aaronburt.rtsp.security.SharedAppLockStore
@@ -32,11 +38,22 @@ class RtspApplication : Application() {
     lateinit var container: AppContainer
         private set
 
+    /** Turns the samples of streams that [RecordingService] holds open into files. */
+    lateinit var streamRecorder: StreamRecorder
+        private set
+
     override fun onCreate() {
         super.onCreate()
-        val recordingStore = FileRecordingStore(
-            File(getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: filesDir, "recordings"),
+        val appRecordings = FileRecordingStore(
+            directory = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: filesDir, "recordings"),
+            toUri = { FileProvider.getUriForFile(this, "$packageName.recordings", it) },
         )
+        val recordingStore = RecordingLibrary(
+            appStorage = appRecordings,
+            preference = SharedRecordingFolderPreference(getSharedPreferences("recording", MODE_PRIVATE)),
+            openFolder = { DocumentTreeRecordingStore(contentResolver, it) },
+        )
+        streamRecorder = StreamRecorder(recordingStore)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val connectionTester = Media3ConnectionTester(this)
         container = AppContainer(
@@ -52,7 +69,8 @@ class RtspApplication : Application() {
             snapshotStore = FileSnapshotStore(File(filesDir, "snapshots")),
             displayPreferences = SharedDisplayPreferences.create(this),
             recordingStore = recordingStore,
-            recordingController = StreamRecorder(recordingStore),
+            recordingController = BackgroundRecordingController(streamRecorder) { RecordingService.start(this, it) },
+            recordingFolders = recordingStore,
             connectionTester = connectionTester,
             streamDefaults = SharedStreamDefaultsPreferences.create(this),
             appLock = AppLock(SharedAppLockStore.create(this)),

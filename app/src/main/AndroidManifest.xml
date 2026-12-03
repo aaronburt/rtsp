@@ -5,6 +5,12 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Camera discovery: lets ONVIF WS-Discovery replies through while a scan runs. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Background recording: a foreground service that keeps the CPU and Wi-Fi awake while it records. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
     <application
         android:name=".RtspApplication"
@@ -26,6 +32,16 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/recording_paths" />
         </provider>
+
+        <!-- None of the other foreground service types covers saving a network camera's stream to a file. -->
+        <service
+            android:name=".recording.RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Records a network camera's RTSP video stream to a file the user chose, until the user stops it from the app or the notification." />
+        </service>
 
         <activity
             android:name=".MainActivity"

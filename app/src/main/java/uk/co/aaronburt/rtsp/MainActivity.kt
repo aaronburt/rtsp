@@ -24,7 +24,6 @@ import uk.co.aaronburt.rtsp.security.BiometricDeviceAuthenticator
 import uk.co.aaronburt.rtsp.security.LocalDeviceAuthenticator
 import uk.co.aaronburt.rtsp.security.LockScreen
 import uk.co.aaronburt.rtsp.ui.RtspApp
-import uk.co.aaronburt.rtsp.ui.components.LocalRecordingController
 import uk.co.aaronburt.rtsp.ui.components.LocalSnapshotRecorder
 import uk.co.aaronburt.rtsp.ui.components.LocalSnapshotStore
 import uk.co.aaronburt.rtsp.ui.live.Media3PlayerSlot
@@ -83,7 +82,6 @@ class MainActivity : FragmentActivity() {
                             CompositionLocalProvider(
                                 LocalSnapshotStore provides container.snapshotStore,
                                 LocalSnapshotRecorder provides container.snapshotRecorder,
-                                LocalRecordingController provides container.recordingController,
                                 LocalPictureInPicture provides pictureInPicture,
                             ) {
                                 RtspApp(

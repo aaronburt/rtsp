@@ -10,6 +10,7 @@ import uk.co.aaronburt.rtsp.security.AppLock
 import uk.co.aaronburt.rtsp.security.InMemoryAppLockStore
 import uk.co.aaronburt.rtsp.recording.NoRecordingStore
 import uk.co.aaronburt.rtsp.recording.RecordingController
+import uk.co.aaronburt.rtsp.recording.RecordingFolderSettings
 import uk.co.aaronburt.rtsp.recording.RecordingStore
 import uk.co.aaronburt.rtsp.snapshot.NoSnapshotStore
 import uk.co.aaronburt.rtsp.snapshot.SnapshotPruningRepository
@@ -29,6 +30,8 @@ class AppContainer(
     val displayPreferences: DisplayPreferences = InMemoryDisplayPreferences(),
     val recordingStore: RecordingStore = NoRecordingStore,
     val recordingController: RecordingController = NoRecordingController,
+    /** Null where recordings can only be kept in app storage, as in tests. */
+    val recordingFolders: RecordingFolderSettings? = null,
     val connectionTester: CameraConnectionTester = NoConnectionTester,
     val streamDefaults: StreamDefaultsPreferences = InMemoryStreamDefaultsPreferences(),
     val appLock: AppLock = AppLock(InMemoryAppLockStore()),

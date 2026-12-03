@@ -121,10 +121,6 @@ class LiveViewModel(
         }
     }
 
-    override fun onCleared() {
-        recorder.stop(cameraId)
-    }
-
     companion object {
         const val ARG_ID = "id"
 

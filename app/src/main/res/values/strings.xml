@@ -50,6 +50,32 @@
     <string name="recording_delete_message">%1$s will be removed from this device.</string>
     <string name="recording_no_player">No app installed to play this video.</string>
     <string name="recording_failed">Recording stopped: %1$s</string>
+    <string name="recording_folder_title">Save folder</string>
+    <string name="recording_folder_app_storage">In the app. Removed if the app is uninstalled.</string>
+    <string name="recording_folder_picked">Saving to %1$s</string>
+    <string name="recording_folder_lost">The app can no longer save to %1$s. It may have been moved, deleted or had its access removed. Choose it again, or new recordings will fail.</string>
+    <string name="recording_folder_lost_list">Can\'t open the save folder %1$s, so its recordings aren\'t listed. Choose it again in Settings.</string>
+    <string name="recording_folder_unknown">the chosen folder</string>
+    <string name="recording_folder_choose">Choose folder</string>
+    <string name="recording_folder_choose_again">Choose again</string>
+    <string name="recording_folder_use_app_storage">Use app storage</string>
+    <string name="recording_folder_pick_failed">Couldn\'t use that folder. Try another one.</string>
+    <string name="recording_channel_name">Recording</string>
+    <string name="recording_channel_description">Shows while a camera is being recorded, with a button to stop.</string>
+    <string name="recording_alert_channel_name">Recording problems</string>
+    <string name="recording_alert_channel_description">Tells you when a recording stops on its own.</string>
+    <string name="recording_notification_starting">Starting recording</string>
+    <string name="recording_notification_title">Recording %1$s</string>
+    <plurals name="recording_notification_title_many">
+        <item quantity="one">Recording %1$d camera</item>
+        <item quantity="other">Recording %1$d cameras</item>
+    </plurals>
+    <string name="recording_notification_running">Recording in the background</string>
+    <string name="recording_notification_waiting">Waiting for video</string>
+    <string name="recording_notification_reconnecting">Connection lost, reconnecting</string>
+    <string name="recording_stopped_title">Recording of %1$s stopped</string>
+    <string name="recording_camera_fallback">a camera</string>
+    <string name="recording_stream_lost">Lost the stream (%1$s). What was recorded has been saved.</string>
 
     <string name="cameras_title">Cameras</string>
     <plurals name="cameras_count">
@@ -140,7 +166,7 @@
     <string name="reset_zoom">Reset zoom</string>
     <string name="settings_show_clock_title">Show clock on video</string>
     <string name="settings_allow_recording_title">Allow recording</string>
-    <string name="settings_allow_recording_subtitle">Shows the Record button on the live view. Video only; files are kept in the app and listed under Recordings.</string>
+    <string name="settings_allow_recording_subtitle">Shows the Record button on the live view. Video only. Recording carries on in the background, with a notification to stop it.</string>
     <string name="settings_show_clock_subtitle">Off by default</string>
     <string name="detail_url">URL</string>
     <string name="detail_transport">Transport</string>

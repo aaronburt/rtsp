@@ -30,6 +30,7 @@ import uk.co.aaronburt.rtsp.ui.components.SwitchRow
 import uk.co.aaronburt.rtsp.ui.components.SegmentedToggle
 import uk.co.aaronburt.rtsp.data.Transport
 import uk.co.aaronburt.rtsp.data.CameraRepository
+import uk.co.aaronburt.rtsp.recording.RecordingFolderSettings
 import kotlin.math.roundToInt
 import uk.co.aaronburt.rtsp.update.UpdateSettingsSection
 import uk.co.aaronburt.rtsp.sharing.CameraBackupSection
@@ -45,6 +46,7 @@ fun SettingsScreen(
     cameraRepository: CameraRepository,
     appLock: AppLock,
     modifier: Modifier = Modifier,
+    recordingFolders: RecordingFolderSettings? = null,
 ) {
     val showClock by preferences.showClock.collectAsStateWithLifecycle()
     val allowRecording by preferences.allowRecording.collectAsStateWithLifecycle()
@@ -128,6 +130,10 @@ fun SettingsScreen(
                 checked = allowRecording,
                 onCheckedChange = preferences::setAllowRecording,
             )
+            if (allowRecording && recordingFolders != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                RecordingFolderRow(folders = recordingFolders)
+            }
         }
         SettingsSection(title = stringResource(R.string.settings_live_title)) {
             SwitchRow(
