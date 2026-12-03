@@ -120,11 +120,24 @@ class CameraDiscoveryFormTest {
     }
 
     @Test
-    fun cameraNeedingCredentialsAsksForThem() = runTest {
-        val vm = form(FakeDiscovery(lookup = { _, _, _ -> StreamLookup.NeedsCredentials }))
+    fun cameraNeedingCredentialsFillsTheUsualAddressAndAsksForThem() = runTest {
+        val guess = DiscoveredStreams("rtsp://h/Streaming/Channels/101", "rtsp://h/Streaming/Channels/102", "Hikvision")
+        val vm = form(FakeDiscovery(lookup = { _, _, _ -> StreamLookup.NeedsCredentials(guess) }))
         vm.useDiscoveredCamera(DiscoveredCamera("h", onvifUrl = "http://h/onvif/device_service"))
         runCurrent()
         assertTrue(vm.state.value.discovery.message!!.contains("username and password"))
-        assertEquals("", vm.state.value.url)
+        assertEquals("rtsp://h/Streaming/Channels/101", vm.state.value.url)
+        assertEquals("rtsp://h/Streaming/Channels/102", vm.state.value.subUrl)
+        assertEquals("h", vm.state.value.discovery.selectedHost)
+    }
+
+    @Test
+    fun aGuessedAddressIsFilledInWithItsNote() = runTest {
+        val vm = form(FakeDiscovery(lookup = { _, _, _ -> StreamLookup.Found(DiscoveredStreams("rtsp://h/", null, null), "ONVIF failed") }))
+        vm.useDiscoveredCamera(DiscoveredCamera("h", onvifUrl = "http://h/onvif/device_service"))
+        runCurrent()
+        assertEquals("rtsp://h/", vm.state.value.url)
+        assertEquals("h", vm.state.value.name)
+        assertEquals("ONVIF failed", vm.state.value.discovery.message)
     }
 }
