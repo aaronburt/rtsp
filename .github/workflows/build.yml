@@ -29,6 +29,19 @@ jobs:
       - name: Assemble, test and lint
         run: ./gradlew assembleDebug assembleGithubRelease testFdroidDebugUnitTest testGithubDebugUnitTest lintFdroidDebug lintGithubDebug
 
+      # Room writes app/schemas while compiling. A schema missing from the commit means a database
+      # change without its exported schema; the artifact below has the generated files.
+      - name: Check Room schemas are committed
+        run: |
+          git add --intent-to-add app/schemas
+          git diff --exit-code --stat -- app/schemas
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: room-schemas
+          path: app/schemas
+
       - uses: actions/upload-artifact@v4
         with:
           name: debug-apks

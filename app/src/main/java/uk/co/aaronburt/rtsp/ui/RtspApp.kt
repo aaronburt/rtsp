@@ -42,6 +42,10 @@ import uk.co.aaronburt.rtsp.ui.live.PlaceholderPlayerSlot
 import uk.co.aaronburt.rtsp.ui.live.PlayerSlot
 import uk.co.aaronburt.rtsp.ui.live.LocalPictureInPicture
 import uk.co.aaronburt.rtsp.ui.multiview.MultiviewScreen
+import uk.co.aaronburt.rtsp.ui.playback.PlaceholderPlaybackVideo
+import uk.co.aaronburt.rtsp.ui.playback.PlaybackScreen
+import uk.co.aaronburt.rtsp.ui.playback.PlaybackVideoSlot
+import uk.co.aaronburt.rtsp.ui.playback.PlaybackViewModel
 import uk.co.aaronburt.rtsp.ui.recordings.RecordingsScreen
 import uk.co.aaronburt.rtsp.ui.recordings.RecordingsViewModel
 import uk.co.aaronburt.rtsp.ui.settings.SettingsScreen
@@ -55,10 +59,13 @@ object Routes {
     const val Live = "live/{id}"
     const val Add = "camera/add"
     const val Edit = "camera/{id}/edit"
+    const val Playback = "playback/{id}"
 
     fun live(id: String) = "live/$id"
 
     fun edit(id: String) = "camera/$id/edit"
+
+    fun playback(id: String) = "playback/$id"
 }
 
 private data class TopLevel(val route: String, val label: Int, val icon: Int)
@@ -77,6 +84,7 @@ fun RtspApp(
     container: AppContainer,
     modifier: Modifier = Modifier,
     playerSlot: PlayerSlot = PlaceholderPlayerSlot,
+    playbackVideo: PlaybackVideoSlot = PlaceholderPlaybackVideo,
     openCamera: OpenCameraRequest? = null,
     onOpenCameraHandled: (OpenCameraRequest) -> Unit = {},
 ) {
@@ -188,9 +196,21 @@ fun RtspApp(
                     playerSlot = playerSlot,
                     onBack = { navController.popBackStack() },
                     onEdit = { navController.navigate(Routes.edit(it)) },
+                    onPlayback = { navController.navigate(Routes.playback(it)) },
                     showClock = showClock,
                     allowRecording = allowRecording,
                     pinchToZoom = pinchToZoom,
+                )
+            }
+            composable(
+                route = Routes.Playback,
+                arguments = listOf(navArgument("id") { type = NavType.StringType }),
+            ) {
+                PlaybackScreen(
+                    viewModel = viewModel(factory = PlaybackViewModel.factory(container)),
+                    video = playbackVideo,
+                    onBack = { navController.popBackStack() },
+                    onEditCamera = { navController.navigate(Routes.edit(it)) },
                 )
             }
             composable(Routes.Add) {

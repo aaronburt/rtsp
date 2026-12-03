@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import uk.co.aaronburt.rtsp.playback.RecorderType
 
 interface SavedCameraRepository {
     val cameras: StateFlow<List<SavedCamera>>
@@ -139,6 +140,9 @@ class RoomCameraRepository(
         startMuted = camera.startMuted,
         favourite = camera.favourite,
         createdAt = camera.createdAt,
+        recorderType = camera.recorderType.name,
+        recorderChannel = camera.recorderChannel,
+        recorderPort = camera.recorderPort,
     )
 
     private fun toModel(entity: CameraEntity) = SavedCamera(
@@ -154,6 +158,9 @@ class RoomCameraRepository(
         startMuted = entity.startMuted,
         favourite = entity.favourite,
         createdAt = entity.createdAt,
+        recorderType = RecorderType.fromName(entity.recorderType),
+        recorderChannel = entity.recorderChannel,
+        recorderPort = entity.recorderPort,
     )
 
     private fun ordered(list: List<SavedCamera>): List<SavedCamera> =

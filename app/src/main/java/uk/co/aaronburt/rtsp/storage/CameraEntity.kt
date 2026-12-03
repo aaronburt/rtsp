@@ -18,6 +18,9 @@ data class CameraEntity(
     val startMuted: Boolean,
     val favourite: Boolean,
     val createdAt: Long,
+    @ColumnInfo(defaultValue = "Auto") val recorderType: String = "Auto",
+    val recorderChannel: Int? = null,
+    val recorderPort: Int? = null,
 )
 
 internal fun mainUrlContext(cameraId: String): String = "$cameraId/main"

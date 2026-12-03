@@ -24,6 +24,7 @@ import uk.co.aaronburt.rtsp.discovery.NoCameraDiscovery
 import uk.co.aaronburt.rtsp.discovery.NoLocalNetworkException
 import uk.co.aaronburt.rtsp.discovery.StreamLookup
 import uk.co.aaronburt.rtsp.player.isRtspUrl
+import uk.co.aaronburt.rtsp.playback.RecorderType
 import uk.co.aaronburt.rtsp.player.CameraConnectionTester
 import uk.co.aaronburt.rtsp.player.ConnectionResult
 import uk.co.aaronburt.rtsp.player.NoConnectionTester
@@ -33,8 +34,10 @@ data class FormErrors(
     val nameMissing: Boolean = false,
     val urlInvalid: Boolean = false,
     val subUrlInvalid: Boolean = false,
+    val recorderChannelInvalid: Boolean = false,
+    val recorderPortInvalid: Boolean = false,
 ) {
-    val any: Boolean get() = nameMissing || urlInvalid || subUrlInvalid
+    val any: Boolean get() = nameMissing || urlInvalid || subUrlInvalid || recorderChannelInvalid || recorderPortInvalid
 }
 
 private fun isValidRtsp(url: String): Boolean {
@@ -42,11 +45,21 @@ private fun isValidRtsp(url: String): Boolean {
     return isRtspUrl(cleaned) && cleaned.removePrefix("rtsp://").isNotBlank()
 }
 
-fun validateForm(name: String, url: String, subUrl: String = ""): FormErrors = FormErrors(
+fun validateForm(
+    name: String,
+    url: String,
+    subUrl: String = "",
+    recorderChannel: String = "",
+    recorderPort: String = "",
+): FormErrors = FormErrors(
     nameMissing = name.isBlank(),
     urlInvalid = !isValidRtsp(url),
     subUrlInvalid = subUrl.isNotBlank() && !isValidRtsp(subUrl),
+    recorderChannelInvalid = recorderChannel.isNotBlank() && recorderChannel.trim().toIntOrNull() !in 1..256,
+    recorderPortInvalid = recorderPort.isNotBlank() && recorderPort.trim().toIntOrNull() !in 1..65_535,
 )
+
+private fun FormState.validate() = validateForm(name, url, subUrl, recorderChannel, recorderPort)
 
 data class DiscoveryState(
     val scanning: Boolean = false,
@@ -70,6 +83,10 @@ data class FormState(
     val latencyMs: Int = 200,
     val autoReconnect: Boolean = true,
     val startMuted: Boolean = true,
+    val recorderType: RecorderType = RecorderType.Auto,
+    /** Text fields, blank for "work it out". */
+    val recorderChannel: String = "",
+    val recorderPort: String = "",
     val errors: FormErrors = FormErrors(),
     val showErrors: Boolean = false,
     val testing: Boolean = false,
@@ -103,6 +120,9 @@ class CameraFormViewModel(
                 latencyMs = it.latencyMs,
                 autoReconnect = it.autoReconnect,
                 startMuted = it.startMuted,
+                recorderType = it.recorderType,
+                recorderChannel = it.recorderChannel?.toString().orEmpty(),
+                recorderPort = it.recorderPort?.toString().orEmpty(),
             )
         } ?: FormState(transport = defaults.transport, latencyMs = defaults.latencyMs, startMuted = defaults.startMuted),
     )
@@ -126,6 +146,12 @@ class CameraFormViewModel(
     fun setAutoReconnect(value: Boolean) = change { it.copy(autoReconnect = value) }
 
     fun setStartMuted(value: Boolean) = change { it.copy(startMuted = value) }
+
+    fun setRecorderType(value: RecorderType) = change { it.copy(recorderType = value) }
+
+    fun setRecorderChannel(value: String) = change { it.copy(recorderChannel = value.filter(Char::isDigit).take(3)) }
+
+    fun setRecorderPort(value: String) = change { it.copy(recorderPort = value.filter(Char::isDigit).take(5)) }
 
     fun normaliseUrl() {
         val current = mutableState.value
@@ -224,7 +250,7 @@ class CameraFormViewModel(
 
     fun save(): Boolean {
         val current = applyCredentials(mutableState.value)
-        val errors = validateForm(current.name, current.url, current.subUrl)
+        val errors = current.validate()
         mutableState.value = current.copy(errors = errors, showErrors = errors.any)
         if (errors.any) return false
         val base = existing ?: Camera(id = repository.newId(), name = "", url = "", lastFrameAt = null)
@@ -239,6 +265,9 @@ class CameraFormViewModel(
                 latencyMs = current.latencyMs,
                 autoReconnect = current.autoReconnect,
                 startMuted = current.startMuted,
+                recorderType = current.recorderType,
+                recorderChannel = current.recorderChannel.trim().toIntOrNull(),
+                recorderPort = current.recorderPort.trim().toIntOrNull(),
             ),
         )
         return true
@@ -256,7 +285,7 @@ class CameraFormViewModel(
         testJob?.cancel()
         mutableState.update { current ->
             val next = transform(current).copy(testing = false, connectionResult = null)
-            if (next.showErrors) next.copy(errors = validateForm(next.name, next.url, next.subUrl)) else next
+            if (next.showErrors) next.copy(errors = next.validate()) else next
         }
     }
 

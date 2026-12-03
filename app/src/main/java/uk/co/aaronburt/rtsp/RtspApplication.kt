@@ -1,5 +1,6 @@
 package uk.co.aaronburt.rtsp
 
+import uk.co.aaronburt.rtsp.playback.PlaybackBackends
 import android.app.Application
 import android.os.Environment
 import java.io.File
@@ -75,6 +76,7 @@ class RtspApplication : Application() {
             streamDefaults = SharedStreamDefaultsPreferences.create(this),
             appLock = AppLock(SharedAppLockStore.create(this)),
             cameraDiscovery = NetworkCameraDiscovery(AndroidLocalNetwork(this)),
+            playbackBackends = PlaybackBackends(),
         )
         Updater.start(this)
         startWidgetUpdates()

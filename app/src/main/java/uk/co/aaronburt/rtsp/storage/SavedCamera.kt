@@ -1,5 +1,7 @@
 package uk.co.aaronburt.rtsp.storage
 
+import uk.co.aaronburt.rtsp.playback.RecorderType
+
 enum class CameraTransport { Auto, Tcp, Udp }
 
 enum class StreamKind { Main, Sub }
@@ -17,6 +19,9 @@ data class SavedCamera(
     val startMuted: Boolean = true,
     val favourite: Boolean = false,
     val createdAt: Long = 0,
+    val recorderType: RecorderType = RecorderType.Auto,
+    val recorderChannel: Int? = null,
+    val recorderPort: Int? = null,
 ) {
     val hasSubStream: Boolean get() = !subUrl.isNullOrBlank()
 
