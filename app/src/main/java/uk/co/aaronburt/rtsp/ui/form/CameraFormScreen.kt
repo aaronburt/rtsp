@@ -102,6 +102,13 @@ fun CameraFormScreen(
                 .padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (!state.isEdit) {
+                CameraDiscoverySection(
+                    state = state.discovery,
+                    onScan = viewModel::scanNetwork,
+                    onSelect = viewModel::useDiscoveredCamera,
+                )
+            }
             FormField(
                 value = state.name,
                 onValueChange = viewModel::setName,

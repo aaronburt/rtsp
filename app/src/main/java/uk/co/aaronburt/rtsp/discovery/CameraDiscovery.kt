@@ -1,0 +1,166 @@
+package uk.co.aaronburt.rtsp.discovery
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
+import uk.co.aaronburt.rtsp.discovery.onvif.OnvifCredentials
+import uk.co.aaronburt.rtsp.discovery.onvif.OnvifDevice
+import uk.co.aaronburt.rtsp.discovery.onvif.OnvifException
+import uk.co.aaronburt.rtsp.discovery.onvif.OnvifParsers
+import uk.co.aaronburt.rtsp.discovery.onvif.OnvifProbeMatch
+import uk.co.aaronburt.rtsp.discovery.onvif.WsDiscoveryClient
+import uk.co.aaronburt.rtsp.discovery.onvif.WsDiscoveryReply
+
+/**
+ * A camera found on the local network. The same host can be reported by both ONVIF and the port scan,
+ * so the form merges reports with [mergedWith].
+ */
+data class DiscoveredCamera(
+    val host: String,
+    /** The name the camera gives itself in its ONVIF scopes. */
+    val name: String? = null,
+    val brand: CameraBrand? = null,
+    /** The ONVIF device service URL, when the camera answered WS-Discovery. */
+    val onvifUrl: String? = null,
+    /** The port an RTSP server answered on, when the port scan found it. */
+    val rtspPort: Int? = null,
+) {
+    val title: String get() = name ?: brand?.label ?: host
+    val supportsOnvif: Boolean get() = onvifUrl != null
+
+    fun mergedWith(other: DiscoveredCamera): DiscoveredCamera = copy(
+        name = name ?: other.name,
+        brand = brand ?: other.brand,
+        onvifUrl = onvifUrl ?: other.onvifUrl,
+        rtspPort = rtspPort ?: other.rtspPort,
+    )
+}
+
+data class DiscoveredStreams(val mainUrl: String, val subUrl: String?, val name: String?)
+
+sealed interface StreamLookup {
+    data class Found(val streams: DiscoveredStreams) : StreamLookup
+
+    /** The camera needs a username and password before it will list its streams. */
+    data object NeedsCredentials : StreamLookup
+
+    data class Failed(val reason: String) : StreamLookup
+}
+
+class NoLocalNetworkException : Exception("Connect to the Wi-Fi network your cameras are on, then scan again.")
+
+interface CameraDiscovery {
+    /** Emits cameras as they are found. Only runs while collected, so nothing scans in the background. */
+    fun scan(): Flow<DiscoveredCamera>
+
+    /** Works out [camera]'s main and sub stream URLs, using ONVIF where it can. */
+    suspend fun lookUpStreams(camera: DiscoveredCamera, username: String, password: String): StreamLookup
+}
+
+object NoCameraDiscovery : CameraDiscovery {
+    override fun scan(): Flow<DiscoveredCamera> = emptyFlow()
+    override suspend fun lookUpStreams(camera: DiscoveredCamera, username: String, password: String): StreamLookup =
+        StreamLookup.Failed("Camera discovery is unavailable")
+}
+
+/** The parts of the platform discovery needs: the Wi-Fi address and, on Android, a multicast lock. */
+interface LocalNetwork {
+    /** The IPv4 address on Wi-Fi or Ethernet, or null when the device is on neither. */
+    fun localAddress(): LocalAddress?
+
+    suspend fun <T> withMulticastLock(block: suspend () -> T): T
+}
+
+/**
+ * Finds cameras in two ways at once: ONVIF WS-Discovery, which most branded cameras answer, and a scan
+ * of the local subnet for RTSP servers, for cameras without ONVIF or networks that drop multicast.
+ */
+class NetworkCameraDiscovery(
+    private val network: LocalNetwork,
+    private val wsDiscovery: WsDiscoveryClient = WsDiscoveryClient(),
+    private val portScanner: RtspPortScanner = RtspPortScanner(),
+    private val onvifDevice: (url: String, credentials: OnvifCredentials?) -> OnvifDevice = { url, credentials ->
+        OnvifDevice(url, credentials)
+    },
+) : CameraDiscovery {
+
+    override fun scan(): Flow<DiscoveredCamera> = channelFlow {
+        val local = network.localAddress() ?: throw NoLocalNetworkException()
+        network.withMulticastLock {
+            coroutineScope {
+                launch {
+                    // A phone whose Wi-Fi drops multicast still gets results from the port scan.
+                    runCatching { wsDiscovery.probe().collect { send(it.toCamera()) } }
+                        .onFailure { if (it is CancellationException) throw it }
+                }
+                launch {
+                    portScanner.scan(Subnet.hostsAround(local)).collect { send(it.toCamera()) }
+                }
+            }
+        }
+    }
+
+    override suspend fun lookUpStreams(camera: DiscoveredCamera, username: String, password: String): StreamLookup {
+        val credentials = OnvifCredentials(username.trim(), password)
+        // A camera found only by the port scan may still speak ONVIF on the usual path.
+        val onvifUrl = camera.onvifUrl ?: OnvifDevice.defaultDeviceUrl(camera.host)
+        val onvifResult = try {
+            StreamLookup.Found(onvifStreams(onvifUrl, credentials, camera))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: OnvifException) {
+            when {
+                e.kind == OnvifException.Kind.Unauthorized && credentials.isBlank -> StreamLookup.NeedsCredentials
+                e.kind == OnvifException.Kind.Unauthorized -> StreamLookup.Failed("The camera rejected that username or password.")
+                camera.onvifUrl != null && camera.rtspPort == null -> StreamLookup.Failed("Could not read the camera's streams: ${e.message}")
+                else -> null
+            }
+        }
+        return onvifResult ?: guessedStreams(camera)
+    }
+
+    private suspend fun onvifStreams(url: String, credentials: OnvifCredentials, camera: DiscoveredCamera): DiscoveredStreams {
+        val device = onvifDevice(url, credentials)
+        device.syncClock()
+        val profiles = device.profiles()
+        val (main, sub) = OnvifParsers.chooseStreams(profiles)
+            ?: throw OnvifException("Camera has no media profiles", OnvifException.Kind.BadResponse)
+        val mainUrl = device.streamUri(main.token)
+        val subUrl = sub?.let { runCatching { device.streamUri(it.token) }.getOrNull() }?.takeIf { it != mainUrl }
+        val name = camera.name ?: runCatching { device.deviceInformation().displayName }.getOrNull()?.takeIf { it.isNotBlank() }
+        return DiscoveredStreams(mainUrl, subUrl, name)
+    }
+
+    /** Builds URLs from the brand's usual paths, or a bare address the user can finish themselves. */
+    private fun guessedStreams(camera: DiscoveredCamera): StreamLookup {
+        val port = camera.rtspPort ?: 554
+        val base = if (port == 554) "rtsp://${camera.host}" else "rtsp://${camera.host}:$port"
+        val brand = camera.brand
+        return StreamLookup.Found(
+            DiscoveredStreams(
+                mainUrl = base + (brand?.mainPath ?: "/"),
+                subUrl = brand?.subPath?.let { base + it },
+                name = camera.name ?: brand?.label,
+            ),
+        )
+    }
+}
+
+internal fun WsDiscoveryReply.toCamera(): DiscoveredCamera {
+    val url = match.deviceUrl(sourceHost)
+    val host = url?.let { runCatching { java.net.URI(it).host }.getOrNull() } ?: sourceHost
+    return DiscoveredCamera(
+        host = host,
+        name = match.name,
+        brand = match.brandHint(),
+        onvifUrl = url,
+    )
+}
+
+private fun OnvifProbeMatch.brandHint(): CameraBrand? = CameraBrand.detect(manufacturer, hardware, name, *scopes.toTypedArray())
+
+internal fun RtspEndpoint.toCamera(): DiscoveredCamera =
+    DiscoveredCamera(host = host, brand = CameraBrand.detect(server), rtspPort = port)
