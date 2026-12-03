@@ -1,0 +1,72 @@
+name: Version
+
+# Every pull request merged into main bumps the minor version by one and
+# publishes a release: 1.0, 1.1, 1.2... See docs/RELEASING.md.
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+# Queue merges so two runs never pick the same number.
+concurrency:
+  group: version-bump
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Work out the next version
+        id: next
+        run: |
+          # Highest 1.x+ release tag. Tags are vMAJOR.MINOR.0 so app installs
+          # from before 1.0 (which only read three-part tags) still see updates.
+          LATEST=$(git tag --list 'v*' \
+            | grep -E '^v[1-9][0-9]*\.[0-9]+(\.[0-9]+)?$' \
+            | sed 's/^v//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
+          if [ -z "$LATEST" ]; then
+            NEXT="1.0"
+          else
+            MAJOR=${LATEST%%.*}
+            REST=${LATEST#*.}
+            MINOR=${REST%%.*}
+            NEXT="$MAJOR.$((MINOR + 1))"
+          fi
+          TAG="v$NEXT.0"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG already exists"
+            exit 1
+          fi
+          echo "Latest: ${LATEST:-none}, next: $NEXT ($TAG)"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "### Releasing $NEXT from #${{ github.event.pull_request.number }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push tag
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release ${TAG#v} (#$PR_NUMBER)"
+          git push origin "$TAG"
+
+  release:
+    needs: tag
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+    secrets: inherit

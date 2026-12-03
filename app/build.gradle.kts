@@ -8,16 +8,24 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-val releaseVersion: String = (
+// Versions are MAJOR.MINOR (see docs/RELEASING.md). Release tags carry a .0 patch
+// (v1.3.0) for older installs' update checks; the version name drops it (1.3).
+val releaseTag: String = (
     System.getenv("RELEASE_VERSION")?.takeIf { it.isNotBlank() }
         ?: providers.gradleProperty("releaseVersion").orNull
         ?: "0.1.0"
     ).removePrefix("v")
 
-val releaseVersionCode: Int = Regex("""^(\d+)\.(\d+)\.(\d+)""").find(releaseVersion)
+val releaseVersion: String = releaseTag.replace(Regex("""^(\d+\.\d+)\.0(?=$|[-+])"""), "$1")
+
+// major * 1,000,000 + minor * 1,000 + patch leaves room for 999 minors per major.
+// 1.0 (1,000,000) sorts above every 0.x build (at most 9,999).
+val releaseVersionCode: Int = Regex("""^(\d+)\.(\d+)(?:\.(\d+))?""").find(releaseTag)
     ?.destructured
-    ?.let { (major, minor, patch) -> major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt() }
-    ?: error("releaseVersion must start with major.minor.patch, got $releaseVersion")
+    ?.let { (major, minor, patch) ->
+        major.toInt() * 1_000_000 + minor.toInt() * 1_000 + (patch.toIntOrNull() ?: 0)
+    }
+    ?: error("releaseVersion must start with major.minor, got $releaseTag")
 
 android {
     namespace = "uk.co.aaronburt.rtsp"

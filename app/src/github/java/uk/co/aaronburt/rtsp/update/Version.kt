@@ -19,7 +19,8 @@ data class Version(
     }
 
     companion object {
-        private val pattern = Regex("""^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$""")
+        // MAJOR.MINOR, with an optional patch that defaults to 0 (v1.3 == v1.3.0).
+        private val pattern = Regex("""^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$""")
 
         fun parse(raw: String): Version? {
             val match = pattern.matchEntire(raw.trim()) ?: return null
@@ -27,7 +28,7 @@ data class Version(
             return Version(
                 major = major.toIntOrNull() ?: return null,
                 minor = minor.toIntOrNull() ?: return null,
-                patch = patch.toIntOrNull() ?: return null,
+                patch = if (patch.isEmpty()) 0 else patch.toIntOrNull() ?: return null,
                 preRelease = pre.ifEmpty { null },
             )
         }

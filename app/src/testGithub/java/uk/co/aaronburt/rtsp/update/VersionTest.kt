@@ -16,10 +16,26 @@ class VersionTest {
     }
 
     @Test
+    fun parsesMajorMinorVersions() {
+        assertEquals(Version(1, 2, 0), Version.parse("1.2"))
+        assertEquals(Version(1, 10, 0), Version.parse("v1.10"))
+        assertEquals(Version(2, 0, 0, "rc.1"), Version.parse("2.0-rc.1"))
+        assertEquals(0, Version.parse("v1.3")!!.compareTo(Version.parse("v1.3.0")!!))
+    }
+
+    @Test
+    fun majorMinorUpdatesAreDetected() {
+        assertTrue(UpdateDecision.isNewer("v1.0.0", "0.8.0"))
+        assertTrue(UpdateDecision.isNewer("v1.4.0", "1.3"))
+        assertTrue(UpdateDecision.isNewer("v1.10.0", "1.9"))
+        assertFalse(UpdateDecision.isNewer("v1.3.0", "1.3"))
+    }
+
+    @Test
     fun rejectsMalformedVersions() {
         assertNull(Version.parse(""))
         assertNull(Version.parse("latest"))
-        assertNull(Version.parse("1.2"))
+        assertNull(Version.parse("1"))
         assertNull(Version.parse("v1.2.3.4"))
         assertNull(Version.parse("99999999999.0.0"))
     }
