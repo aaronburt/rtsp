@@ -228,6 +228,6 @@ object CameraQrImages {
         BarcodeFormat.QR_CODE,
         size,
         size,
-        mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.Q, EncodeHintType.MARGIN to 4),
+        mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H, EncodeHintType.MARGIN to 4),
     )
 }
