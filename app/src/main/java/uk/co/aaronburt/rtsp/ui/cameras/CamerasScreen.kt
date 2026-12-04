@@ -1,5 +1,8 @@
 package uk.co.aaronburt.rtsp.ui.cameras
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +43,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -84,6 +94,13 @@ fun CamerasScreen(
     val gridState = rememberLazyGridState()
     val visibleIds by remember { derivedStateOf { gridState.layoutInfo.visibleItemsInfo.map { it.key }.toSet() } }
     val previewScheduler = remember { PreviewRefreshScheduler() }
+    val visibleOrder = state.visible.map { it.id }
+    val reorder = rememberGridReorderState(gridState, visibleOrder, viewModel::reorder)
+    LaunchedEffect(visibleOrder) { reorder.settle(visibleOrder) }
+    LaunchedEffect(state.editing) { if (!state.editing) reorder.cancel() }
+    val shown = reorder.arrange(state.visible) { it.id }
+    val moveEarlier = stringResource(R.string.cameras_move_earlier)
+    val moveLater = stringResource(R.string.cameras_move_later)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(viewModel, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -105,13 +122,53 @@ fun CamerasScreen(
         LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Adaptive(148.dp),
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).reorderable(reorder, enabled = state.editing),
             contentPadding = PaddingValues(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(state.visible, key = { it.id }) { camera ->
+            items(shown, key = { it.id }) { camera ->
+                val dragging = reorder.draggingKey == camera.id
+                val index = shown.indexOf(camera)
                 CameraTile(
+                    modifier = Modifier
+                        .animateItem(
+                            placementSpec = if (dragging) {
+                                null
+                            } else {
+                                spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold)
+                            },
+                        )
+                        .zIndex(if (dragging) 1f else 0f)
+                        .graphicsLayer {
+                            val offset = reorder.offsetOf(camera.id)
+                            translationX = offset.x.toFloat()
+                            translationY = offset.y.toFloat()
+                            val scale = if (dragging) 1.04f else 1f
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .then(if (dragging) Modifier.shadow(8.dp, RoundedCornerShape(14.dp)) else Modifier)
+                        .then(
+                            if (state.editing) {
+                                Modifier.semantics {
+                                    customActions = buildList {
+                                        if (index > 0) {
+                                            add(CustomAccessibilityAction(moveEarlier) {
+                                                viewModel.reorder(shown.map { it.id }.moved(index, index - 1)); true
+                                            })
+                                        }
+                                        if (index < shown.lastIndex) {
+                                            add(CustomAccessibilityAction(moveLater) {
+                                                viewModel.reorder(shown.map { it.id }.moved(index, index + 1)); true
+                                            })
+                                        }
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
                     camera = camera,
                     editing = state.editing,
                     onClick = {
@@ -195,6 +252,13 @@ private fun CamerasHeader(
                 )
             }
         }
+        if (state.editing) {
+            Text(
+                text = stringResource(R.string.cameras_reorder_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (state.searching) {
             OutlinedTextField(
                 value = state.query,
@@ -243,6 +307,7 @@ private fun CamerasHeader(
 
 @Composable
 private fun CameraTile(
+    modifier: Modifier,
     camera: Camera,
     editing: Boolean,
     onClick: () -> Unit,
@@ -256,6 +321,7 @@ private fun CameraTile(
     val snapshot = rememberSnapshot(camera.id)
     Surface(
         onClick = onClick,
+        modifier = modifier,
         shape = shape,
         color = if (offline) OfflineSurface else MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(
@@ -412,3 +478,6 @@ private fun CameraTile(
         }
     }
 }
+
+private fun List<String>.moved(from: Int, to: Int): List<String> =
+    toMutableList().apply { add(to, removeAt(from)) }

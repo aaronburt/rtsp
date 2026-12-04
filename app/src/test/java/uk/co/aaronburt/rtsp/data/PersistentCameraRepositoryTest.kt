@@ -37,6 +37,10 @@ private class MemorySavedRepository(initial: List<SavedCamera> = emptyList()) : 
         state.update { list -> list.map { if (it.id == id) it.copy(favourite = favourite) else it } }
     }
 
+    override fun reorder(ids: List<String>) {
+        state.update { list -> ids.mapNotNull { id -> list.firstOrNull { it.id == id } } + list.filterNot { it.id in ids } }
+    }
+
     override fun newId(): String = UUID.randomUUID().toString()
 }
 

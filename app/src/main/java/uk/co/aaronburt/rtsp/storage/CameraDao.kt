@@ -17,4 +17,7 @@ interface CameraDao {
 
     @Query("UPDATE cameras SET favourite = :favourite WHERE id = :id")
     suspend fun setFavourite(id: String, favourite: Boolean)
+
+    @Query("UPDATE cameras SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun setSortOrder(id: String, sortOrder: Int)
 }

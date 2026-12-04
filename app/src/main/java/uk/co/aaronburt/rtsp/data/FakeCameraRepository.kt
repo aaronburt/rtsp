@@ -32,6 +32,13 @@ class FakeCameraRepository(
         update(id) { it.copy(favourite = favourite) }
     }
 
+    override fun reorder(ids: List<String>) {
+        state.update { list ->
+            val listed = ids.distinct().mapNotNull { id -> list.firstOrNull { it.id == id } }
+            listed + list.filterNot { it in listed }
+        }
+    }
+
     override fun retry(id: String) {
         update(id) {
             it.copy(

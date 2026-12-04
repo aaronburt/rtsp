@@ -34,9 +34,8 @@ fun layoutFor(widthDp: Int, heightDp: Int): WidgetLayout {
     )
 }
 
-/** Favourites first, then the rest. Each group keeps the order of the camera list. */
-fun orderForWidget(cameras: List<Camera>): List<Camera> =
-    cameras.filter { it.favourite } + cameras.filterNot { it.favourite }
+/** The order of the camera list, which people set by dragging, so the first cameras there fill the widget. */
+fun orderForWidget(cameras: List<Camera>): List<Camera> = cameras
 
 /** The items a widget of this layout displays, split into rows of at most `columns` tiles. */
 fun <T> tileRows(ordered: List<T>, layout: WidgetLayout): List<List<T>> =

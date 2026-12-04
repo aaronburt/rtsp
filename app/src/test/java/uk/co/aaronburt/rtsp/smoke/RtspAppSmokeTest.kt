@@ -2,6 +2,7 @@ package uk.co.aaronburt.rtsp.smoke
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.isRoot
@@ -52,10 +53,17 @@ class RtspAppSmokeTest {
     fun startsOnCamerasListWithNavigationBar() {
         launch()
         assertShown("Front Door")
-        assertShown("Back Gate")
         assertShown("Cameras")
         assertShown("Multiview")
         assertShown("Settings")
+    }
+
+    @Test
+    fun offlineFilterShowsTheOfflineCamera() {
+        launch()
+        // The list keeps the saved order, so the offline sample camera is last and may be off screen.
+        compose.onAllNodesWithText("Offline", substring = true).onFirst().performClick()
+        assertShown("Back Gate")
     }
 
     @Test

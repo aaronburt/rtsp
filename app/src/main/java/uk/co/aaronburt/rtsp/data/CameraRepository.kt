@@ -17,6 +17,9 @@ interface CameraRepository {
 
     fun setFavourite(id: String, favourite: Boolean)
 
+    /** Saves the camera list order; see [uk.co.aaronburt.rtsp.storage.SavedCameraRepository.reorder]. */
+    fun reorder(ids: List<String>)
+
     fun retry(id: String)
 
     fun refresh() {}

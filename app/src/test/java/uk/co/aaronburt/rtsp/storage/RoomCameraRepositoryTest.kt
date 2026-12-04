@@ -156,6 +156,57 @@ class RoomCameraRepositoryTest {
     }
 
     @Test
+    fun newCamerasGoToTheEnd() = runTest {
+        val repo = repository()
+        advanceUntilIdle()
+        repo.save(sample("a"))
+        repo.save(sample("b"))
+        repo.reorder(listOf("b", "a"))
+        repo.save(sample("c"))
+        advanceUntilIdle()
+        assertEquals(listOf("b", "a", "c"), repo.cameras.value.map { it.id })
+        assertEquals(2, dao.rows.getValue("c").sortOrder)
+    }
+
+    @Test
+    fun reorderSurvivesRestart() = runTest {
+        val first = repository()
+        advanceUntilIdle()
+        listOf("a", "b", "c").forEach { first.save(sample(it)) }
+        advanceUntilIdle()
+        first.reorder(listOf("c", "a", "b"))
+        assertEquals(listOf("c", "a", "b"), first.cameras.value.map { it.id })
+        advanceUntilIdle()
+
+        val second = repository()
+        advanceUntilIdle()
+        assertEquals(listOf("c", "a", "b"), second.cameras.value.map { it.id })
+    }
+
+    @Test
+    fun editingACameraKeepsItsPlace() = runTest {
+        val repo = repository()
+        advanceUntilIdle()
+        listOf("a", "b", "c").forEach { repo.save(sample(it)) }
+        repo.reorder(listOf("c", "b", "a"))
+        repo.save(sample("b").copy(name = "Renamed"))
+        advanceUntilIdle()
+        assertEquals(listOf("c", "b", "a"), repo.cameras.value.map { it.id })
+        assertEquals(1, dao.rows.getValue("b").sortOrder)
+    }
+
+    @Test
+    fun reorderKeepsUnlistedCamerasAfterAndIgnoresUnknownIds() = runTest {
+        val repo = repository()
+        advanceUntilIdle()
+        listOf("a", "b", "c").forEach { repo.save(sample(it)) }
+        repo.reorder(listOf("c", "missing"))
+        advanceUntilIdle()
+        assertEquals(listOf("c", "a", "b"), repo.cameras.value.map { it.id })
+        assertEquals(listOf(0, 1, 2), listOf("c", "a", "b").map { dao.rows.getValue(it).sortOrder })
+    }
+
+    @Test
     fun deleteRemovesFromCacheAndStore() = runTest {
         val repo = repository()
         advanceUntilIdle()
@@ -265,5 +316,9 @@ class FakeCameraDao : CameraDao {
 
     override suspend fun setFavourite(id: String, favourite: Boolean) {
         rows[id]?.let { rows[id] = it.copy(favourite = favourite) }
+    }
+
+    override suspend fun setSortOrder(id: String, sortOrder: Int) {
+        rows[id]?.let { rows[id] = it.copy(sortOrder = sortOrder) }
     }
 }

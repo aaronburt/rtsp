@@ -29,6 +29,7 @@ data class CamerasState(
     val offlineCount: Int get() = all.count { !it.online }
 }
 
+/** Cameras that pass the filter and search, in the order set by dragging. */
 fun visibleCameras(cameras: List<Camera>, filter: CameraFilter, query: String): List<Camera> {
     val needle = query.trim()
     return cameras
@@ -40,7 +41,6 @@ fun visibleCameras(cameras: List<Camera>, filter: CameraFilter, query: String): 
             }
         }
         .filter { needle.isEmpty() || it.name.contains(needle, ignoreCase = true) }
-        .sortedBy { it.online }
 }
 
 class CamerasViewModel(private val repository: CameraRepository) : ViewModel() {
@@ -84,6 +84,13 @@ class CamerasViewModel(private val repository: CameraRepository) : ViewModel() {
 
     fun toggleEditing() {
         editing.update { !it }
+    }
+
+    /** Saves a new order for the cameras shown; cameras hidden by the filter or search keep their places. */
+    fun reorder(visibleIds: List<String>) {
+        val all = repository.cameras.value.map { it.id }
+        val merged = mergeVisibleOrder(all, visibleIds)
+        if (merged != all) repository.reorder(merged)
     }
 
     fun retry(id: String) {

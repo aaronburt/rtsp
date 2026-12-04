@@ -21,6 +21,8 @@ data class CameraEntity(
     @ColumnInfo(defaultValue = "Auto") val recorderType: String = "Auto",
     val recorderChannel: Int? = null,
     val recorderPort: Int? = null,
+    /** Position in the camera list, set by dragging; lower comes first. */
+    @ColumnInfo(defaultValue = "0") val sortOrder: Int = 0,
 )
 
 internal fun mainUrlContext(cameraId: String): String = "$cameraId/main"

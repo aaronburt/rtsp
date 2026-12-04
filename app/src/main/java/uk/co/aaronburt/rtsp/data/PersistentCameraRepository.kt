@@ -46,6 +46,8 @@ class PersistentCameraRepository(
 
     override fun setFavourite(id: String, favourite: Boolean) = saved.setFavourite(id, favourite)
 
+    override fun reorder(ids: List<String>) = saved.reorder(ids)
+
     override fun retry(id: String) = Unit
 
     override fun newId(): String = saved.newId()
