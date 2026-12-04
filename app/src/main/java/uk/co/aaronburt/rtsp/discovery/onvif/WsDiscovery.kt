@@ -1,5 +1,6 @@
 package uk.co.aaronburt.rtsp.discovery.onvif
 
+import uk.co.aaronburt.rtsp.diagnostics.AppLog
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -94,6 +95,7 @@ class WsDiscoveryClient(
     fun probe(): Flow<WsDiscoveryReply> = flow {
         DatagramSocket().use { socket ->
             socket.soTimeout = 250
+            AppLog.i("Discovery", "Sending ONVIF WS-Discovery probe")
             val message = WsDiscovery.probeMessage("uuid:${UUID.randomUUID()}").toByteArray(Charsets.UTF_8)
             val target = InetSocketAddress(InetAddress.getByName(multicastAddress), port)
             socket.send(DatagramPacket(message, message.size, target))
@@ -115,7 +117,10 @@ class WsDiscoveryClient(
                 val source = packet.address?.hostAddress.orEmpty()
                 for (match in WsDiscovery.parseProbeMatches(text)) {
                     val key = match.endpoint.ifEmpty { match.xAddrs.first() }
-                    if (seen.add(key)) emit(WsDiscoveryReply(source, match))
+                    if (seen.add(key)) {
+                        AppLog.i("Discovery", "ONVIF reply from $source: ${match.xAddrs.firstOrNull().orEmpty()} name=${match.name.orEmpty()}")
+                        emit(WsDiscoveryReply(source, match))
+                    }
                 }
             }
         }

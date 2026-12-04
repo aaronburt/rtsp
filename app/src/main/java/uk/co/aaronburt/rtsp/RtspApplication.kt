@@ -3,6 +3,9 @@ package uk.co.aaronburt.rtsp
 import uk.co.aaronburt.rtsp.playback.PlaybackBackends
 import uk.co.aaronburt.rtsp.playback.PlaybackDownloads
 import android.app.Application
+import android.util.Log
+import uk.co.aaronburt.rtsp.diagnostics.AppLog
+import uk.co.aaronburt.rtsp.diagnostics.LogLevel
 import android.os.Environment
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +53,7 @@ class RtspApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        startLogging()
         val appRecordings = FileRecordingStore(
             directory = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: filesDir, "recordings"),
             toUri = { FileProvider.getUriForFile(this, "$packageName.recordings", it) },
@@ -94,6 +98,25 @@ class RtspApplication : Application() {
         )
         Updater.start(this)
         startWidgetUpdates()
+    }
+
+    /** Keeps the app log on disk, mirrors it to logcat and records crashes before the process dies. */
+    private fun startLogging() {
+        AppLog.buffer.mirror = { level, tag, message ->
+            when (level) {
+                LogLevel.Debug -> Log.d(tag, message)
+                LogLevel.Info -> Log.i(tag, message)
+                LogLevel.Warn -> Log.w(tag, message)
+                LogLevel.Error -> Log.e(tag, message)
+            }
+        }
+        AppLog.buffer.attach(File(filesDir, "logs"))
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            AppLog.e("Crash", "Uncaught exception on ${thread.name}", error)
+            AppLog.buffer.flush()
+            previous?.uncaughtException(thread, error)
+        }
     }
 
     /** Redraw the home screen widget whenever a snapshot or a camera's status changes. */

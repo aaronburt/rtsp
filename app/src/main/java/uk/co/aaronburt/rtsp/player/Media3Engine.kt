@@ -1,5 +1,6 @@
 package uk.co.aaronburt.rtsp.player
 
+import uk.co.aaronburt.rtsp.diagnostics.AppLog
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -66,6 +67,7 @@ class Media3Engine(
         stop()
         // Keep measurements separate for each load so late callbacks cannot alter a new session.
         val metrics = VideoMetrics(tap)
+        AppLog.i("Player", "Loading ${source.url.substringAfter("://").substringAfter('@').substringBefore('?')} transport=${source.transport} latency=${source.latencyMs}ms headless=$headless")
         val latency = source.latencyMs.coerceAtLeast(0)
         val minBuffer = latency.coerceAtLeast(MIN_BUFFER_MS)
         val loadControl = DefaultLoadControl.Builder()
@@ -91,6 +93,7 @@ class Media3Engine(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                AppLog.w("Player", "Playback error ${error.errorCodeName} (${error.errorCode})", error)
                 if (player === created) listener?.onError(describePlaybackError(error))
             }
 

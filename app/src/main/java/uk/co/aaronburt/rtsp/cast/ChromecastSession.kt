@@ -1,5 +1,6 @@
 package uk.co.aaronburt.rtsp.cast
 
+import uk.co.aaronburt.rtsp.diagnostics.AppLog
 import android.annotation.SuppressLint
 import java.io.DataInputStream
 import java.io.IOException
@@ -56,8 +57,10 @@ class ChromecastSession(
     @Volatile private var ended = false
 
     override suspend fun play(stream: CastUrls, title: String) {
+        AppLog.i("Chromecast", "Connecting to '${device.name}' at ${device.host}:${device.port}")
         withContext(Dispatchers.IO) { connect() }
         val launch = request(PLATFORM_ID, RECEIVER_NS, JSONObject().put("type", "LAUNCH").put("appId", DEFAULT_MEDIA_RECEIVER))
+        AppLog.i("Chromecast", "LAUNCH answered ${launch.optString("type")}")
         if (launch.optString("type") == "LAUNCH_ERROR") throw IOException("The device would not start its media player")
         val app = launch.optJSONObject("status")?.optJSONArray("applications")?.let { apps ->
             (0 until apps.length()).map { apps.getJSONObject(it) }.firstOrNull { it.optString("appId") == DEFAULT_MEDIA_RECEIVER }
@@ -75,8 +78,12 @@ class ChromecastSession(
             .put("hlsVideoSegmentFormat", "mpeg2_ts")
             .put("metadata", JSONObject().put("metadataType", 0).put("title", title))
         val load = request(transport, MEDIA_NS, JSONObject().put("type", "LOAD").put("media", media).put("autoplay", true))
+        AppLog.i("Chromecast", "LOAD answered ${load.optString("type")}")
         when (load.optString("type")) {
-            "LOAD_FAILED", "LOAD_CANCELLED", "INVALID_REQUEST" -> throw IOException("The device could not play the stream")
+            "LOAD_FAILED", "LOAD_CANCELLED", "INVALID_REQUEST" -> {
+                AppLog.w("Chromecast", "LOAD refused: ${load.toString().take(400)}")
+                throw IOException("The device could not play the stream")
+            }
         }
     }
 
@@ -118,6 +125,7 @@ class ChromecastSession(
         try {
             while (true) handle(CastMessage.read(input))
         } catch (e: IOException) {
+            AppLog.w("Chromecast", "Connection to '${device.name}' dropped", e)
             pending.values.forEach { it.completeExceptionally(e) }
             end(if (stopping) null else "Lost connection to ${device.name}")
         }
@@ -148,6 +156,7 @@ class ChromecastSession(
                 val statuses = json.optJSONArray("status") ?: return
                 for (i in 0 until statuses.length()) {
                     val status = statuses.getJSONObject(i)
+                    AppLog.d("Chromecast", "MEDIA_STATUS ${status.optString("playerState")} idle=${status.optString("idleReason")}")
                     if (status.optString("playerState") == "IDLE" && status.optString("idleReason") == "ERROR") {
                         end("${device.name} could not keep playing the stream")
                     }
@@ -176,6 +185,7 @@ class ChromecastSession(
     private fun end(reason: String?) {
         if (ended) return
         ended = true
+        AppLog.i("Chromecast", "Session with '${device.name}' ended: ${reason ?: "no problem"} (stopping=$stopping)")
         disconnect()
         if (!stopping) onEnded(reason)
     }

@@ -1,5 +1,6 @@
 package uk.co.aaronburt.rtsp.cast
 
+import uk.co.aaronburt.rtsp.diagnostics.AppLog
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
@@ -34,13 +35,19 @@ class ChromecastDiscovery(context: Context) {
             @Suppress("DEPRECATION")
             manager.resolveService(next, object : NsdManager.ResolveListener {
                 override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                    AppLog.w("Chromecast", "Could not resolve '${serviceInfo.serviceName}' (error $errorCode)")
                     resolving = false
                     resolveNext()
                 }
 
                 override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
                     resolving = false
-                    toDevice(serviceInfo)?.let { device -> if (seen.add(device.id)) trySend(device) }
+                    toDevice(serviceInfo)?.let { device ->
+                        if (seen.add(device.id)) {
+                            AppLog.i("Chromecast", "Found '${device.name}' at ${device.host}:${device.port}")
+                            trySend(device)
+                        }
+                    }
                     resolveNext()
                 }
             })
@@ -50,6 +57,7 @@ class ChromecastDiscovery(context: Context) {
             override fun onDiscoveryStarted(serviceType: String) = Unit
             override fun onDiscoveryStopped(serviceType: String) = Unit
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                AppLog.w("Chromecast", "Discovery failed to start (error $errorCode)")
                 close()
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
