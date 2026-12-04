@@ -54,3 +54,10 @@ Without a tag, a local build is version 0.1. To build as a given version, pass i
 ## Pre-releases
 
 A tag with a suffix, such as `v2.0.0-rc.1`, is published as a pre-release. The app's update check ignores pre-releases. Create these by hand like a major bump. The automatic bump ignores them and keeps counting from the last full release.
+
+## Merging several PRs at once
+
+Each merged PR starts its own Version run, but the run waits a minute and then stands down if a newer
+PR has merged, before it tags anything. PRs merged together therefore make one release (the newest
+run, whose merge commit contains the others) and skip the version numbers in between. A PR merged
+more than a minute or so after the previous one still gets its own release.
