@@ -6,6 +6,8 @@ private const val PACKET_SIZE = 188
 private const val PAT_PID = 0x0000
 private const val PMT_PID = 0x1000
 private const val VIDEO_PID = 0x0100
+private const val AUDIO_PID = 0x0101
+private const val STREAM_TYPE_AAC = 0x0F
 private const val PROGRAM_NUMBER = 1
 private const val STREAM_TYPE_H264 = 0x1B
 private const val STREAM_TYPE_H265 = 0x24
@@ -16,6 +18,17 @@ private const val PCR_LEAD = 45_000L
 private const val PTS_WRAP = 1L shl 33
 private const val CLOCK_JUMP = 10 * 90_000L
 private const val FRAME_STEP = 3_600L
+
+/**
+ * One frame of silent AAC-LC audio in ADTS form: 48 kHz, mono, 1024 samples. LG webOS TVs stop a
+ * stream that has no audio track about a second after it starts, and cameras' own audio is often G.711,
+ * which TVs do not take in MPEG-TS, so every cast stream carries this silence as its audio track.
+ */
+private val SILENT_AAC_FRAME = byteArrayOf(
+    0xFF.toByte(), 0xF1.toByte(), 0x4C, 0x40, 0x01, 0x7F, 0xFC.toByte(), 0x01, 0x18, 0x20, 0x07,
+)
+private const val AAC_FRAME_TICKS = 1_920L // 1024 samples at 48 kHz, in 90 kHz ticks.
+private const val AUDIO_CATCH_UP = 2 * 90_000L
 
 enum class VideoCodec(val streamType: Int, val accessUnitDelimiter: ByteArray) {
     H264(STREAM_TYPE_H264, byteArrayOf(0, 0, 0, 1, 0x09, 0xF0.toByte())),
@@ -44,6 +57,7 @@ class TsMuxer(val codec: VideoCodec, parameterSets: List<ByteArray>) {
     private var baseTimeUs = Long.MIN_VALUE
     private var basePts = PTS_START
     private var lastPts = PTS_START
+    private var nextAudioPts = Long.MIN_VALUE
 
     /**
      * Carries on the same stream after the camera reconnected: the next frame follows straight on from the
@@ -86,8 +100,25 @@ class TsMuxer(val codec: VideoCodec, parameterSets: List<ByteArray>) {
         if (!startsWithDelimiter(frame)) payload.write(codec.accessUnitDelimiter)
         if (keyFrame) payload.write(parameterSets)
         payload.write(frame)
-        writePes(out, payload.toByteArray(), pts % PTS_WRAP, keyFrame)
+        writePes(out, VIDEO_PID, 0xE0, payload.toByteArray(), pts % PTS_WRAP, keyFrame, withPcr = true, bounded = false)
+        writeAudio(out, pts)
         return out.toByteArray()
+    }
+
+    /** Silent audio up to and including [videoPts], in one PES, so audio and video stay interleaved. */
+    private fun writeAudio(out: ByteArrayOutputStream, videoPts: Long) {
+        // Start with the video, and after a jump in the video's clock, catch up rather than fill the gap.
+        if (nextAudioPts == Long.MIN_VALUE || videoPts - nextAudioPts > AUDIO_CATCH_UP || nextAudioPts - videoPts > AUDIO_CATCH_UP) {
+            nextAudioPts = videoPts
+        }
+        if (nextAudioPts > videoPts) return
+        val first = nextAudioPts
+        val frames = ByteArrayOutputStream()
+        while (nextAudioPts <= videoPts) {
+            frames.write(SILENT_AAC_FRAME)
+            nextAudioPts += AAC_FRAME_TICKS
+        }
+        writePes(out, AUDIO_PID, 0xC0, frames.toByteArray(), first % PTS_WRAP, keyFrame = false, withPcr = false, bounded = true)
     }
 
     private fun startsWithDelimiter(frame: ByteArray): Boolean {
@@ -102,11 +133,25 @@ class TsMuxer(val codec: VideoCodec, parameterSets: List<ByteArray>) {
         }
     }
 
-    private fun writePes(out: ByteArrayOutputStream, elementary: ByteArray, pts: Long, keyFrame: Boolean) {
+    private fun writePes(
+        out: ByteArrayOutputStream,
+        pid: Int,
+        streamId: Int,
+        elementary: ByteArray,
+        pts: Long,
+        keyFrame: Boolean,
+        withPcr: Boolean,
+        bounded: Boolean,
+    ) {
         val header = ByteArray(14)
         header[2] = 1
-        header[3] = 0xE0.toByte()
-        // A length of 0 means "unbounded", which video streams are allowed to use.
+        header[3] = streamId.toByte()
+        // A length of 0 means "unbounded", which only video streams are allowed to use.
+        if (bounded) {
+            val length = 8 + elementary.size
+            header[4] = (length shr 8).toByte()
+            header[5] = length.toByte()
+        }
         header[6] = 0x80.toByte()
         header[7] = 0x80.toByte()
         header[8] = 5
@@ -117,13 +162,13 @@ class TsMuxer(val codec: VideoCodec, parameterSets: List<ByteArray>) {
         var first = true
         while (offset < pes.size) {
             val packet = ByteArray(PACKET_SIZE) { 0xFF.toByte() }
-            val adaptation = if (first) pcrAdaptation(pcr, keyFrame) else ByteArray(0)
+            val adaptation = if (first && withPcr) pcrAdaptation(pcr, keyFrame) else ByteArray(0)
             val room = PACKET_SIZE - 4 - adaptation.size
             val remaining = pes.size - offset
             val chunk = minOf(room, remaining)
             // Pad a short last packet with an adaptation field so that the packet stays 188 bytes.
             val stuffed = if (chunk < room) stuffAdaptation(adaptation, room - chunk) else adaptation
-            writeHeader(packet, VIDEO_PID, first, stuffed.isNotEmpty())
+            writeHeader(packet, pid, first, stuffed.isNotEmpty())
             stuffed.copyInto(packet, 4)
             pes.copyInto(packet, 4 + stuffed.size, offset, offset + chunk)
             out.write(packet)
@@ -188,6 +233,9 @@ class TsMuxer(val codec: VideoCodec, parameterSets: List<ByteArray>) {
             0xF0.toByte(), 0x00,
             codec.streamType.toByte(),
             (0xE0 or (VIDEO_PID shr 8)).toByte(), VIDEO_PID.toByte(),
+            0xF0.toByte(), 0x00,
+            STREAM_TYPE_AAC.toByte(),
+            (0xE0 or (AUDIO_PID shr 8)).toByte(), AUDIO_PID.toByte(),
             0xF0.toByte(), 0x00,
         ),
     )

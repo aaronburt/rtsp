@@ -67,6 +67,21 @@ class TsMuxerTest {
     }
 
     @Test
+    fun everyStreamCarriesASilentAudioTrack() {
+        val muxer = TsMuxer(VideoCodec.H264, listOf(sps, pps))
+        val out = (0 until 25).map { muxer.frame(if (it == 0) idr else slice, it * 40_000L, keyFrame = it == 0) }
+            .reduce { all, next -> all + next }
+        // The PMT lists an AAC stream (type 0x0F) on PID 0x101.
+        assertTrue(out.containsSequence(byteArrayOf(0x0F, 0xE1.toByte(), 0x01)))
+        var audio = ByteArray(0)
+        for (i in out.indices step 188) if (pid(out, i) == 0x101) audio += out.copyOfRange(payloadStart(out, i), i + 188)
+        // A second of video gets about a second of audio: 47 frames of 11 bytes in 48 kHz AAC.
+        val adts = byteArrayOf(0xFF.toByte(), 0xF1.toByte(), 0x4C, 0x40)
+        val frames = (0..audio.size - 4).count { at -> adts.indices.all { audio[at + it] == adts[it] } }
+        assertTrue("frames=$frames", frames in 40..60)
+    }
+
+    @Test
     fun lengthPrefixedFramesAreConvertedToStartCodes() {
         val nal = byteArrayOf(0x65, 1, 2, 3)
         val prefixed = byteArrayOf(0, 0, 0, 4) + nal
