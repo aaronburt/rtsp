@@ -27,11 +27,11 @@ class WidgetModelTest {
     )
 
     @Test
-    fun favouritesComeFirstAndEachGroupKeepsItsOrder() {
+    fun followsTheCameraListOrder() {
         val ordered = orderForWidget(
-            listOf(camera("a"), camera("b", favourite = true), camera("c"), camera("d", favourite = true)),
+            listOf(camera("d"), camera("b", favourite = true), camera("a"), camera("c", favourite = true)),
         )
-        assertEquals(listOf("b", "d", "a", "c"), ordered.map { it.id })
+        assertEquals(listOf("d", "b", "a", "c"), ordered.map { it.id })
     }
 
     @Test
@@ -77,8 +77,8 @@ class WidgetModelTest {
         )
         val small = WidgetLayout(1, 1, showTime = false)
         val medium = WidgetLayout(2, 1, showTime = true)
-        assertEquals(listOf("b", "a"), camerasToRefresh(ordered, listOf(small, medium)).map { it.id })
-        assertEquals(listOf("b"), camerasToRefresh(ordered, listOf(small)).map { it.id })
+        assertEquals(listOf("a", "b"), camerasToRefresh(ordered, listOf(small, medium)).map { it.id })
+        assertEquals(listOf("a"), camerasToRefresh(ordered, listOf(small)).map { it.id })
     }
 
     @Test

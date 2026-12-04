@@ -8,10 +8,26 @@ class VisibleCamerasTest {
     private val cameras = sampleCameras()
 
     @Test
-    fun putsOfflineCamerasFirst() {
+    fun keepsTheSavedOrder() {
         val result = visibleCameras(cameras, CameraFilter.All, "")
-        assertEquals("back-gate", result.first().id)
-        assertEquals(cameras.size, result.size)
+        assertEquals(cameras.map { it.id }, result.map { it.id })
+    }
+
+    @Test
+    fun aReorderUnderAFilterKeepsHiddenCamerasInPlace() {
+        val all = listOf("a", "b", "c", "d", "e")
+        // Only b and d were shown, and d was dragged before b: they swap places and the rest stay put.
+        assertEquals(listOf("a", "d", "c", "b", "e"), mergeVisibleOrder(all, listOf("d", "b")))
+    }
+
+    @Test
+    fun aReorderOfEverythingIsTakenAsIs() {
+        assertEquals(listOf("c", "a", "b"), mergeVisibleOrder(listOf("a", "b", "c"), listOf("c", "a", "b")))
+    }
+
+    @Test
+    fun unknownIdsInAReorderAreIgnored() {
+        assertEquals(listOf("b", "a"), mergeVisibleOrder(listOf("a", "b"), listOf("b", "gone", "a")))
     }
 
     @Test

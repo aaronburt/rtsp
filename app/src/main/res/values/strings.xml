@@ -86,6 +86,9 @@
     <string name="cameras_close_search">Close search</string>
     <string name="cameras_search_hint">Search by name</string>
     <string name="cameras_no_match">No cameras match.</string>
+    <string name="cameras_reorder_hint">Tap a camera to edit it. Hold and drag to move it.</string>
+    <string name="cameras_move_earlier">Move earlier</string>
+    <string name="cameras_move_later">Move later</string>
     <string name="filter_all">All</string>
     <string name="filter_offline">Offline</string>
     <string name="filter_favourites">Favourites</string>

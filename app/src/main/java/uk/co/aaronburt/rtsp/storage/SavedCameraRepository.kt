@@ -26,6 +26,12 @@ interface SavedCameraRepository {
 
     fun setFavourite(id: String, favourite: Boolean)
 
+    /**
+     * Puts the cameras in the order of [ids]. Cameras missing from [ids] keep their relative order
+     * after the listed ones; unknown ids are ignored.
+     */
+    fun reorder(ids: List<String>)
+
     fun newId(): String
 }
 
@@ -82,6 +88,8 @@ class RoomCameraRepository(
             val existing = list.firstOrNull { it.id == normalised.id }
             saved = normalised.copy(
                 createdAt = existing?.createdAt ?: normalised.createdAt.takeIf { it > 0 } ?: clock(),
+                // A new camera goes to the end of the list; an edit keeps its place.
+                sortOrder = existing?.sortOrder ?: ((list.maxOfOrNull { it.sortOrder } ?: -1) + 1),
             )
             ordered(list.filterNot { it.id == saved.id } + saved)
         }
@@ -99,6 +107,22 @@ class RoomCameraRepository(
         touch(id)
         state.update { list -> list.map { if (it.id == id) it.copy(favourite = favourite) else it } }
         writes.trySend { dao.setFavourite(id, favourite) }
+    }
+
+    override fun reorder(ids: List<String>) {
+        var changed = emptyList<Pair<String, Int>>()
+        state.update { list ->
+            val byId = list.associateBy { it.id }
+            val listed = ids.distinct().mapNotNull(byId::get)
+            val rest = list.filterNot { camera -> listed.any { it.id == camera.id } }
+            val placed = (listed + rest).mapIndexed { index, camera -> camera.copy(sortOrder = index) }
+            changed = placed.filter { byId.getValue(it.id).sortOrder != it.sortOrder }.map { it.id to it.sortOrder }
+            placed
+        }
+        if (changed.isEmpty()) return
+        changed.forEach { (id, _) -> touch(id) }
+        val updates = changed
+        writes.trySend { updates.forEach { (id, order) -> dao.setSortOrder(id, order) } }
     }
 
     override fun newId(): String = UUID.randomUUID().toString()
@@ -143,6 +167,7 @@ class RoomCameraRepository(
         recorderType = camera.recorderType.name,
         recorderChannel = camera.recorderChannel,
         recorderPort = camera.recorderPort,
+        sortOrder = camera.sortOrder,
     )
 
     private fun toModel(entity: CameraEntity) = SavedCamera(
@@ -161,8 +186,9 @@ class RoomCameraRepository(
         recorderType = RecorderType.fromName(entity.recorderType),
         recorderChannel = entity.recorderChannel,
         recorderPort = entity.recorderPort,
+        sortOrder = entity.sortOrder,
     )
 
     private fun ordered(list: List<SavedCamera>): List<SavedCamera> =
-        list.sortedWith(compareBy<SavedCamera> { it.createdAt }.thenBy { it.name.lowercase() })
+        list.sortedWith(compareBy<SavedCamera> { it.sortOrder }.thenBy { it.createdAt }.thenBy { it.name.lowercase() })
 }

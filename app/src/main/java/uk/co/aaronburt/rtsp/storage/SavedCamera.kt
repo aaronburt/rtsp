@@ -22,6 +22,7 @@ data class SavedCamera(
     val recorderType: RecorderType = RecorderType.Auto,
     val recorderChannel: Int? = null,
     val recorderPort: Int? = null,
+    val sortOrder: Int = 0,
 ) {
     val hasSubStream: Boolean get() = !subUrl.isNullOrBlank()
 
