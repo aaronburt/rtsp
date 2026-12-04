@@ -43,6 +43,16 @@
                 android:value="Records a network camera's RTSP video stream to a file the user chose, until the user stops it from the app or the notification." />
         </service>
 
+        <!-- Casting holds the camera stream and serves it to a TV on the local network until stopped. -->
+        <service
+            android:name=".cast.CastService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Relays a network camera's RTSP video to a TV on the local network (Chromecast or DLNA) that the user chose, until the user stops casting from the app or the notification." />
+        </service>
+
         <activity
             android:name=".MainActivity"
             android:supportsPictureInPicture="true"

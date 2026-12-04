@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import uk.co.aaronburt.rtsp.cast.CastController
+import uk.co.aaronburt.rtsp.cast.NoCasting
 import uk.co.aaronburt.rtsp.data.AppContainer
 import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.data.CameraRepository
@@ -62,6 +64,8 @@ class LiveViewModel(
     private val recorder: RecordingController = NoRecordingController,
     private val clock: () -> Long = System::currentTimeMillis,
     private val ptzConnector: PtzConnector = NoPtz,
+    /** Casting to a TV. The screen talks to it directly: its state is app-wide, not this screen's. */
+    val casting: CastController = NoCasting,
 ) : ViewModel() {
     // Conflated, so a held joystick never queues up stale moves: only the newest command is sent.
     private val ptzCommands = Channel<PtzCommand>(Channel.CONFLATED)
@@ -217,6 +221,7 @@ class LiveViewModel(
                     repository = container.cameraRepository,
                     recorder = container.recordingController,
                     ptzConnector = container.ptzConnector,
+                    casting = container.casting,
                 )
             }
         }

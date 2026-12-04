@@ -3,6 +3,8 @@ package uk.co.aaronburt.rtsp.data
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import uk.co.aaronburt.rtsp.cast.CastController
+import uk.co.aaronburt.rtsp.cast.NoCasting
 import uk.co.aaronburt.rtsp.discovery.CameraDiscovery
 import uk.co.aaronburt.rtsp.discovery.NoCameraDiscovery
 import uk.co.aaronburt.rtsp.playback.NoPlayback
@@ -49,6 +51,8 @@ class AppContainer(
     /** Saves what the Playback screen is showing, as a recording. */
     val playbackRecorder: StreamRecorder = StreamRecorder(NoRecordingStore),
     val ptzConnector: PtzConnector = NoPtz,
+    /** Casts a camera to a TV on the local network. */
+    val casting: CastController = NoCasting,
 ) {
     val cameraRepository: CameraRepository = SnapshotPruningRepository(repository, snapshotStore)
 
