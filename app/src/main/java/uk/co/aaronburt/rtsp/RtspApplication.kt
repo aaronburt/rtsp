@@ -9,6 +9,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import androidx.glance.appwidget.updateAll
+import uk.co.aaronburt.rtsp.cast.CastService
+import uk.co.aaronburt.rtsp.cast.ChromecastDiscovery
+import uk.co.aaronburt.rtsp.cast.ServiceCastController
 import uk.co.aaronburt.rtsp.data.AppContainer
 import uk.co.aaronburt.rtsp.data.PersistentCameraRepository
 import uk.co.aaronburt.rtsp.data.MonitoredCameraRepository
@@ -82,6 +85,12 @@ class RtspApplication : Application() {
             playbackDownloader = PlaybackDownloads(recordingStore, CoroutineScope(SupervisorJob() + Dispatchers.Default)),
             playbackRecorder = StreamRecorder(recordingStore),
             ptzConnector = OnvifPtzConnector(),
+            casting = ServiceCastController(
+                network = AndroidLocalNetwork(this),
+                chromecasts = { ChromecastDiscovery(this).search() },
+                startService = { CastService.start(this) },
+                stopService = { CastService.stop(this) },
+            ),
         )
         Updater.start(this)
         startWidgetUpdates()

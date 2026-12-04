@@ -36,6 +36,7 @@
 - Fullscreen live view rotates to landscape and restores the previous orientation on exit
 - Save and share a snapshot from the current live frame, including in fullscreen
 - Picture-in-picture for a single live camera, with the stream continuing while another app is open
+- Cast a live camera to a TV on your Wi-Fi: Chromecast and Google TV, plus LG webOS and other DLNA TVs. The phone repackages the camera's video without re-encoding and serves it to the TV, with no Google Play services needed
 - Default transport, latency buffer and muted state for newly added cameras
 - Multiview grids of 1, 2x2 or 2x3 using sub streams to save bandwidth
 - Favourites, search and last-seen snapshots

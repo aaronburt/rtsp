@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uk.co.aaronburt.rtsp.R
+import uk.co.aaronburt.rtsp.cast.CastState
 import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.data.displayUrl
 import uk.co.aaronburt.rtsp.playback.RecorderType
@@ -177,6 +178,20 @@ fun LiveScreen(
         return
     }
 
+    val castState by viewModel.casting.state.collectAsStateWithLifecycle()
+    val castingHere = (castState as? CastState.Active)?.cameraId == camera.id
+    var castPicker by remember { mutableStateOf(false) }
+    if (castPicker) {
+        CastDeviceDialog(
+            controller = viewModel.casting,
+            onPick = { device ->
+                castPicker = false
+                viewModel.casting.start(camera.id, camera.name, state.quality, device)
+            },
+            onDismiss = { castPicker = false },
+        )
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             LiveHeader(
@@ -184,6 +199,8 @@ fun LiveScreen(
                 onBack = onBack,
                 onToggleFavourite = viewModel::toggleFavourite,
                 onEdit = { onEdit(camera.id) },
+                castingHere = castingHere,
+                onCast = { if (castingHere) viewModel.casting.stop() else castPicker = true },
             )
             Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black).then(trackBounds)) {
                 player(camera, state.quality, state.muted, pinchToZoom)
@@ -213,6 +230,12 @@ fun LiveScreen(
                         onClick = toggleRecording,
                     )
                 }
+                CastStatusCard(
+                    state = castState,
+                    cameraId = camera.id,
+                    onStop = viewModel.casting::stop,
+                    onDismissError = viewModel.casting::dismissError,
+                )
                 state.recordingError?.let { message ->
                     Text(
                         text = stringResource(R.string.recording_failed, message),
@@ -285,6 +308,8 @@ private fun LiveHeader(
     onBack: () -> Unit,
     onToggleFavourite: () -> Unit,
     onEdit: () -> Unit,
+    castingHere: Boolean,
+    onCast: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 8.dp),
@@ -314,6 +339,7 @@ private fun LiveHeader(
                 tint = if (camera.favourite) Amber else MaterialTheme.colorScheme.onSurface,
             )
         }
+        CastHeaderButton(castingHere = castingHere, onClick = onCast)
         IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
             Icon(
                 painter = painterResource(R.drawable.ic_edit),

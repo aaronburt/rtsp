@@ -287,4 +287,27 @@
     <string name="ptz_zoom_in">Zoom in</string>
     <string name="ptz_zoom_out">Zoom out</string>
     <string name="ptz_failed">PTZ failed: %1$s</string>
+    <!-- Casting to a TV -->
+    <string name="cast_to_tv">Cast to TV</string>
+    <string name="cast_stop">Stop casting</string>
+    <string name="cast_dialog_title">Cast to a TV</string>
+    <string name="cast_searching">Looking for TVs on your Wi-Fi…</string>
+    <string name="cast_hint">Chromecast, Google TV, LG webOS and other DLNA TVs on the same Wi-Fi as this phone appear here. The phone sends the video to the TV, so keep it on Wi-Fi while casting.</string>
+    <string name="cast_kind_chromecast">Chromecast</string>
+    <string name="cast_kind_dlna">DLNA TV</string>
+    <string name="cast_status_connecting">Connecting to %1$s…</string>
+    <string name="cast_status_casting">Casting to %1$s</string>
+    <string name="cast_failed">Casting stopped: %1$s</string>
+    <string name="cast_dismiss">OK</string>
+    <string name="cast_channel_name">Casting</string>
+    <string name="cast_channel_description">Shows while a camera is cast to a TV, with a button to stop.</string>
+    <string name="cast_notification_starting">Starting to cast</string>
+    <string name="cast_notification_title">%1$s on %2$s</string>
+    <string name="cast_notification_connecting">Connecting to the TV…</string>
+    <string name="cast_notification_running">Casting from this phone</string>
+    <string name="cast_error_no_wifi">connect this phone to Wi-Fi first</string>
+    <string name="cast_error_camera_missing">the camera was deleted</string>
+    <string name="cast_error_codec">TVs cannot play this camera\'s %1$s video</string>
+    <string name="cast_error_stream">lost the camera (%1$s)</string>
+    <string name="cast_error_generic">something went wrong</string>
 </resources>
