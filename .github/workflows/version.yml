@@ -10,8 +10,11 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
-# Queue merges so two runs never pick the same number.
+# Queue merges so two runs never pick the same number. GitHub keeps one waiting run per group and
+# replaces it when a newer one arrives, and the first step below makes a run stand down when a newer
+# PR has merged, so merging several PRs together produces one release covering all of them.
 concurrency:
   group: version-bump
   cancel-in-progress: false
@@ -23,7 +26,26 @@ jobs:
     outputs:
       tag: ${{ steps.next.outputs.tag }}
     steps:
+      # PRs merged within a minute or so of each other should share one release. Wait for stragglers,
+      # then stand down if a newer PR has merged: that PR's own run releases this change too, because
+      # its merge commit contains it. This runs before anything is tagged, so standing down never
+      # leaves a tag without a release. The newest merge always finds no newer PR and carries on.
+      - name: Stand down if a newer PR has merged
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGED_AT: ${{ github.event.pull_request.merged_at }}
+        run: |
+          sleep 60
+          NEWER=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=30" \
+            --jq "[.[] | select(.merged_at != null and .merged_at > \"$MERGED_AT\")] | length")
+          if [ "$NEWER" -gt 0 ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "### Skipped: $NEWER newer PR(s) merged after #${{ github.event.pull_request.number }}; the latest one releases this change too." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.latest.outputs.skip != 'true'
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha }}
           fetch-depth: 0
@@ -31,6 +53,7 @@ jobs:
 
       - name: Work out the next version
         id: next
+        if: steps.latest.outputs.skip != 'true'
         run: |
           # Highest 1.x+ release tag. Tags are vMAJOR.MINOR.0 so app installs
           # from before 1.0 (which only read three-part tags) still see updates.
@@ -55,6 +78,7 @@ jobs:
           echo "### Releasing $NEXT from #${{ github.event.pull_request.number }}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Push tag
+        if: steps.latest.outputs.skip != 'true'
         env:
           TAG: ${{ steps.next.outputs.tag }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -66,6 +90,7 @@ jobs:
 
   release:
     needs: tag
+    if: needs.tag.outputs.tag != ''
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.tag.outputs.tag }}
