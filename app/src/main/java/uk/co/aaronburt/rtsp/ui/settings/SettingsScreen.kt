@@ -155,6 +155,7 @@ fun SettingsScreen(
                 onCheckedChange = preferences::setShowClock,
             )
         }
+        DiagnosticsSection()
         UpdateSettingsSection()
     }
 }

@@ -1,5 +1,6 @@
 package uk.co.aaronburt.rtsp.discovery.onvif
 
+import uk.co.aaronburt.rtsp.diagnostics.AppLog
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -79,6 +80,7 @@ class OnvifSoapClient(
             }
         }
         if (response.code == HttpURLConnection.HTTP_UNAUTHORIZED || response.code == HttpURLConnection.HTTP_FORBIDDEN) {
+            AppLog.w("Onvif", "Camera refused the credentials (HTTP ${response.code}, clock offset ${offset.seconds}s)")
             throw OnvifException("Camera rejected the username or password", OnvifException.Kind.Unauthorized)
         }
 
@@ -87,7 +89,10 @@ class OnvifSoapClient(
         }
         val responseBody = root.child("Body")
             ?: throw OnvifException("Camera sent a response without a SOAP body", OnvifException.Kind.BadResponse)
-        responseBody.child("Fault")?.let { throw faultException(it) }
+        responseBody.child("Fault")?.let {
+            AppLog.w("Onvif", "SOAP fault: ${faultException(it).message}")
+            throw faultException(it)
+        }
         if (response.code !in 200..299) {
             throw OnvifException("Camera answered HTTP ${response.code}", OnvifException.Kind.BadResponse)
         }
@@ -117,6 +122,7 @@ class OnvifSoapClient(
             connection.setFixedLengthStreamingMode(bytes.size)
             connection.outputStream.use { it.write(bytes) }
             val code = connection.responseCode
+            AppLog.d("Onvif", "POST ${url.substringAfter("://")} -> HTTP $code${if (authorization != null) " (digest)" else ""}")
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
             val challenges = connection.headerFields.entries
@@ -126,6 +132,7 @@ class OnvifSoapClient(
         } catch (e: OnvifException) {
             throw e
         } catch (e: IOException) {
+            AppLog.w("Onvif", "POST ${url.substringAfter("://")} failed", e)
             throw OnvifException("Could not reach the camera's ONVIF service", OnvifException.Kind.Network, e)
         } finally {
             connection.disconnect()

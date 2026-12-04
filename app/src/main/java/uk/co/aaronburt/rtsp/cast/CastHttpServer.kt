@@ -1,5 +1,6 @@
 package uk.co.aaronburt.rtsp.cast
 
+import uk.co.aaronburt.rtsp.diagnostics.AppLog
 import java.io.BufferedInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -46,6 +47,7 @@ class CastHttpServer(private val stream: CastStream) : AutoCloseable {
     fun start(): CastHttpServer {
         server.reuseAddress = true
         server.bind(InetSocketAddress(0))
+        AppLog.i("CastHttp", "Listening on port ${server.localPort}")
         workers.execute(::acceptLoop)
         return this
     }
@@ -72,11 +74,17 @@ class CastHttpServer(private val stream: CastStream) : AutoCloseable {
             val input = BufferedInputStream(socket.getInputStream())
             val output = socket.getOutputStream()
             val requestLine = readLine(input) ?: return
-            // The headers are not needed: skip them up to the blank line.
+            var userAgent = ""
+            var range = ""
             while (true) {
                 val header = readLine(input) ?: return
                 if (header.isEmpty()) break
+                when {
+                    header.startsWith("User-Agent:", ignoreCase = true) -> userAgent = header.substringAfter(':').trim()
+                    header.startsWith("Range:", ignoreCase = true) -> range = header.substringAfter(':').trim()
+                }
             }
+            AppLog.i("CastHttp", "${socket.inetAddress?.hostAddress} $requestLine ua='$userAgent'" + if (range.isNotEmpty()) " range='$range'" else "")
             val parts = requestLine.split(' ')
             if (parts.size < 2) return respond(output, 400, "text/plain", "Bad request".toByteArray(), head = false)
             val method = parts[0]
@@ -106,9 +114,11 @@ class CastHttpServer(private val stream: CastStream) : AutoCloseable {
                     }
                 }
             }
-        } catch (_: SocketException) {
+        } catch (e: SocketException) {
             // The TV hung up.
-        } catch (_: IOException) {
+            AppLog.i("CastHttp", "${socket.inetAddress?.hostAddress} hung up: ${e.message}")
+        } catch (e: IOException) {
+            AppLog.w("CastHttp", "${socket.inetAddress?.hostAddress} connection error", e)
         }
     }
 
@@ -124,23 +134,40 @@ class CastHttpServer(private val stream: CastStream) : AutoCloseable {
         output.write(headers.toString().toByteArray(Charsets.US_ASCII))
         output.flush()
         if (head) return
-        stream.openLive().use { reader ->
-            var idleMs = 0L
-            while (!closed) {
-                val chunk = reader.next(1_000)
-                when {
-                    chunk == null -> {
-                        idleMs += 1_000
-                        if (idleMs >= LIVE_IDLE_TIMEOUT_MS) return
-                    }
-                    chunk.isEmpty() -> return
-                    else -> {
-                        idleMs = 0
-                        output.write(chunk)
-                        output.flush()
+        var sent = 0L
+        var why = "server closed"
+        try {
+            stream.openLive().use { reader ->
+                var idleMs = 0L
+                while (!closed) {
+                    val chunk = reader.next(1_000)
+                    when {
+                        chunk == null -> {
+                            idleMs += 1_000
+                            if (idleMs >= LIVE_IDLE_TIMEOUT_MS) {
+                                why = "no video for ${LIVE_IDLE_TIMEOUT_MS / 1000}s"
+                                return
+                            }
+                        }
+                        chunk.isEmpty() -> {
+                            why = "stream ended"
+                            return
+                        }
+                        else -> {
+                            if (sent == 0L) AppLog.i("CastHttp", "live.ts: first ${chunk.size} bytes sent")
+                            idleMs = 0
+                            output.write(chunk)
+                            output.flush()
+                            sent += chunk.size
+                        }
                     }
                 }
             }
+        } catch (e: IOException) {
+            why = "client closed: ${e.message}"
+            throw e
+        } finally {
+            AppLog.i("CastHttp", "live.ts finished after $sent bytes ($why)")
         }
     }
 
@@ -164,6 +191,7 @@ class CastHttpServer(private val stream: CastStream) : AutoCloseable {
             .append("Connection: close\r\n")
         if (type != null) headers.append("Content-Type: ").append(type).append("\r\n")
         headers.append("\r\n")
+        if (status != 200) AppLog.w("CastHttp", "Answered $status ${String(body).take(40)}")
         output.write(headers.toString().toByteArray(Charsets.US_ASCII))
         if (!head) output.write(body)
         output.flush()

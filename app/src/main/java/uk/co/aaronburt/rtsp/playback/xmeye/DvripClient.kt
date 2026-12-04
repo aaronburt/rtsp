@@ -1,5 +1,6 @@
 package uk.co.aaronburt.rtsp.playback.xmeye
 
+import uk.co.aaronburt.rtsp.diagnostics.AppLog
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.IOException
@@ -56,6 +57,7 @@ class DvripClient(
 
     fun connect() {
         if (input != null) return
+        AppLog.i("Dvrip", "Connecting to $host:$port")
         val (rawIn, rawOut) = transport.open(host, port, timeoutMs)
         input = DataInputStream(rawIn.buffered(64 * 1024))
         output = rawOut
@@ -72,6 +74,7 @@ class DvripClient(
                 .put("UserName", username),
         )
         val ret = reply.optInt("Ret", -1)
+        AppLog.i("Dvrip", "Login at $host answered Ret $ret")
         if (ret in Dvrip.BAD_LOGIN_CODES) {
             throw DvripException("The recorder rejected the username or password", ret, DvripException.Kind.BadLogin)
         }

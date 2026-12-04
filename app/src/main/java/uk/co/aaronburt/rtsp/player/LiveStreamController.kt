@@ -1,5 +1,6 @@
 package uk.co.aaronburt.rtsp.player
 
+import uk.co.aaronburt.rtsp.diagnostics.AppLog
 import android.view.Surface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -143,6 +144,7 @@ class LiveStreamController(
 
     override fun onPlaying() {
         if (!accepting()) return
+        if (_state.value != StreamState.Playing) AppLog.i("Stream", "Playing")
         attempt = 0
         _state.value = StreamState.Playing
         armStall()
@@ -219,6 +221,7 @@ class LiveStreamController(
     }
 
     private fun handleFailure(reason: String) {
+        AppLog.w("Stream", "Failure: $reason (attempt ${attempt + 1} of ${policy.maxAttempts})")
         captureGeneration++
         _videoFrameAvailable.value = false
         cancelTimers()

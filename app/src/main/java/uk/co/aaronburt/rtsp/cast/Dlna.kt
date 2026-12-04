@@ -1,5 +1,6 @@
 package uk.co.aaronburt.rtsp.cast
 
+import uk.co.aaronburt.rtsp.diagnostics.AppLog
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -97,6 +98,7 @@ class DlnaDiscovery(private val timeoutMs: Long = 4_000) {
                 socket.send(DatagramPacket(message, message.size, target))
                 delay(150)
             }
+            AppLog.i("Dlna", "Searching for DLNA renderers")
             val seen = mutableSetOf<String>()
             val buffer = ByteArray(8_192)
             val deadline = System.currentTimeMillis() + timeoutMs
@@ -110,8 +112,17 @@ class DlnaDiscovery(private val timeoutMs: Long = 4_000) {
                 }
                 val location = Dlna.parseSearchReply(String(packet.data, packet.offset, packet.length, Charsets.UTF_8))
                 if (location == null || !seen.add(location)) continue
-                val device = runCatching { Dlna.parseDescription(httpGet(location), location) }.getOrNull() ?: continue
-                if (seen.add(device.id)) emit(device)
+                val device = runCatching { Dlna.parseDescription(httpGet(location), location) }
+                    .onFailure { AppLog.w("Dlna", "Could not read the description at $location", it) }
+                    .getOrNull()
+                if (device == null) {
+                    AppLog.d("Dlna", "$location is not a usable media renderer")
+                    continue
+                }
+                if (seen.add(device.id)) {
+                    AppLog.i("Dlna", "Found renderer '${device.name}' control=${device.avTransportUrl}")
+                    emit(device)
+                }
             }
         }
     }.flowOn(Dispatchers.IO)
@@ -132,6 +143,7 @@ class DlnaDiscovery(private val timeoutMs: Long = 4_000) {
 /** Plays the live MPEG-TS stream on a DLNA renderer through its AVTransport service. */
 class DlnaSession(private val device: CastDevice.Dlna) : CastTargetSession {
     override suspend fun play(stream: CastUrls, title: String) = withContext(Dispatchers.IO) {
+        AppLog.i("Dlna", "Casting to '${device.name}' (${device.avTransportUrl}), stream ${stream.liveTs}")
         // Some renderers refuse a new URI while something else is playing.
         runCatching { action("Stop", "") }
         val metadata = Dlna.escape(Dlna.didl(stream.liveTs, title))
@@ -141,6 +153,7 @@ class DlnaSession(private val device: CastDevice.Dlna) : CastTargetSession {
 
     override suspend fun stop() {
         withContext(Dispatchers.IO) { runCatching { action("Stop", "") } }
+        AppLog.i("Dlna", "Stopped '${device.name}'")
     }
 
     private fun action(name: String, arguments: String) {
@@ -159,8 +172,10 @@ class DlnaSession(private val device: CastDevice.Dlna) : CastTargetSession {
             if (code !in 200..299) {
                 val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 val upnpError = Regex("<errorDescription>([^<]*)</errorDescription>").find(detail)?.groupValues?.get(1)
+                AppLog.w("Dlna", "$name -> HTTP $code, UPnP error '${upnpError.orEmpty()}', body: ${detail.take(500)}")
                 throw IOException("The TV refused $name (${upnpError ?: "HTTP $code"})")
             }
+            AppLog.d("Dlna", "$name -> HTTP $code")
         } finally {
             connection.disconnect()
         }

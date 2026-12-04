@@ -1,5 +1,6 @@
 package uk.co.aaronburt.rtsp.discovery
 
+import uk.co.aaronburt.rtsp.diagnostics.AppLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -95,16 +96,24 @@ class NetworkCameraDiscovery(
 ) : CameraDiscovery {
 
     override fun scan(): Flow<DiscoveredCamera> = channelFlow {
-        val local = network.localAddress() ?: throw NoLocalNetworkException()
+        val local = network.localAddress()
+        AppLog.i("Discovery", "Scan started, local address ${local?.address ?: "none"}/${local?.prefixLength ?: 0}")
+        if (local == null) throw NoLocalNetworkException()
         network.withMulticastLock {
             coroutineScope {
                 launch {
                     // A phone whose Wi-Fi drops multicast still gets results from the port scan.
                     runCatching { wsDiscovery.probe().collect { send(it.toCamera()) } }
-                        .onFailure { if (it is CancellationException) throw it }
+                        .onFailure {
+                            if (it is CancellationException) throw it
+                            AppLog.w("Discovery", "WS-Discovery failed", it)
+                        }
                 }
                 launch {
-                    portScanner.scan(Subnet.hostsAround(local)).collect { send(it.toCamera()) }
+                    portScanner.scan(Subnet.hostsAround(local)).collect {
+                        AppLog.i("Discovery", "RTSP server at ${it.host}:${it.port} server=${it.server.orEmpty()}")
+                        send(it.toCamera())
+                    }
                 }
             }
         }
@@ -113,6 +122,7 @@ class NetworkCameraDiscovery(
     override suspend fun lookUpStreams(camera: DiscoveredCamera, username: String, password: String): StreamLookup {
         val credentials = OnvifCredentials(username.trim(), password)
         val guess = guessedStreams(camera)
+        AppLog.i("Discovery", "Looking up streams for ${camera.host} (brand=${camera.brand}, onvif=${camera.onvifUrl ?: "unknown"}, credentials=${if (credentials.isBlank) "none" else "given"})")
         // A camera found only by the port scan may still speak ONVIF on one of the usual ports.
         val onvifUrls = camera.onvifUrl?.let(::listOf) ?: candidatePorts(camera).map { OnvifDevice.defaultDeviceUrl(camera.host, it) }
         return try {
@@ -131,6 +141,7 @@ class NetworkCameraDiscovery(
         } catch (e: CancellationException) {
             throw e
         } catch (e: OnvifException) {
+            AppLog.w("Discovery", "ONVIF lookup for ${camera.host} failed: ${e.kind} ${e.message}")
             when {
                 e.kind == OnvifException.Kind.Unauthorized && credentials.isBlank -> StreamLookup.NeedsCredentials(guess)
                 e.kind == OnvifException.Kind.Unauthorized -> StreamLookup.Found(guess, rejectedMessage(camera))

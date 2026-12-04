@@ -1,5 +1,6 @@
 package uk.co.aaronburt.rtsp.cast
 
+import uk.co.aaronburt.rtsp.diagnostics.AppLog
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.PendingIntent
@@ -106,6 +107,7 @@ class CastService : Service() {
         previous?.let(::end)
         val casting = controller ?: return finish()
         val grid = request.grid
+        AppLog.i("Cast", "Starting cast of '${request.cameraName}'${if (grid != null) " (grid of ${grid.cameraIds.size})" else ""} to '${request.device.name}' (${request.device::class.simpleName}), quality=${request.quality}")
         val cameras = (grid?.cameraIds ?: listOf(request.cameraId)).map { app.container.cameraRepository.get(it) }
         val host = AndroidLocalNetwork(this).localAddress()?.address
         if (cameras.all { it == null } || host == null) {
@@ -125,6 +127,7 @@ class CastService : Service() {
             }
             is CastDevice.Dlna -> DlnaSession(device)
         }
+        AppLog.i("Cast", "Serving on ${host}:${server.port}")
         val current = Session(request, server, target)
         session = current
         holdLocks()
@@ -146,6 +149,7 @@ class CastService : Service() {
             try {
                 stopping?.join()
                 target.play(CastUrls(hls = server.hlsUrl(host), liveTs = server.liveTsUrl(host)), title)
+                AppLog.i("Cast", "TV accepted the stream")
                 if (session === current) {
                     casting.update(CastState.Active(request.cameraId, request.cameraName, request.device, connected = true))
                     updateNotification()
@@ -153,6 +157,7 @@ class CastService : Service() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                AppLog.e("Cast", "Telling '${request.device.name}' to play failed", e)
                 fail(request, e.message ?: getString(R.string.cast_error_generic))
             }
         }
@@ -163,6 +168,7 @@ class CastService : Service() {
     private fun playCamera(session: Session, camera: Camera, stream: CastStream) {
         val request = session.request
         val tap = CastStreamTap(stream) { mime ->
+            AppLog.w("Cast", "Camera video is not castable: codec ${mime ?: "unknown"}")
             scope.launch { fail(request, getString(R.string.cast_error_codec, mime ?: "?")) }
         }
         val player = LiveStreamController(
@@ -219,12 +225,14 @@ class CastService : Service() {
 
     private fun fail(request: CastRequest, message: String) {
         if (session?.request != null && session?.request != request) return
+        AppLog.w("Cast", "Casting failed: $message")
         controller?.request = null
         controller?.update(CastState.Failed(request.cameraId, message))
         finish()
     }
 
     private fun stopCasting() {
+        AppLog.i("Cast", "Casting stopped")
         controller?.request = null
         controller?.update(CastState.Idle)
         finish()

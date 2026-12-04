@@ -317,4 +317,14 @@
     <string name="multiview_cast_warning_continue">Cast anyway</string>
     <string name="multiview_casting_title">Multiview is on %1$s</string>
     <string name="multiview_casting_body">This phone is decoding and re-encoding %1$d cameras for the TV, which drains the battery quickly. The grid is paused here to save power.</string>
+    <string name="settings_diagnostics_title">Diagnostics</string>
+    <string name="diagnostics_summary">The app keeps a log of what it does: casting, playback, ONVIF and discovery. Passwords and tokens are removed. Share it when reporting a problem.</string>
+    <string name="diagnostics_view">View</string>
+    <string name="diagnostics_share">Share log</string>
+    <string name="diagnostics_clear">Clear</string>
+    <string name="diagnostics_close">Close</string>
+    <string name="diagnostics_cleared">Log cleared</string>
+    <string name="diagnostics_share_failed">Could not share the log</string>
+    <string name="diagnostics_empty">Nothing logged yet.</string>
+    <string name="diagnostics_view_title">Log (%1$d lines, newest first)</string>
 </resources>
