@@ -4,7 +4,10 @@ on:
   push:
     branches:
       - main
+    paths-ignore: [ "**.md", "docs/**", "LICENSE" ]
+  # Docs-only changes skip the checks; nothing they touch is built.
   pull_request:
+    paths-ignore: [ "**.md", "docs/**", "LICENSE" ]
 
 permissions:
   contents: read
@@ -14,8 +17,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The checks run as three parallel jobs, each on its own runner, instead of one Gradle call doing
+  # all of them in turn. Each job compiles what it needs; the Gradle build cache from main covers
+  # what a pull request has not changed.
   build:
+    name: ${{ matrix.check }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: unit-tests
+            tasks: testFdroidDebugUnitTest testGithubDebugUnitTest
+          - check: lint
+            tasks: lintFdroidDebug lintGithubDebug
+          - check: assemble
+            tasks: assembleDebug assembleGithubRelease
     steps:
       - uses: actions/checkout@v4
 
@@ -31,23 +48,25 @@ jobs:
       - name: Export Room schema
         run: ./gradlew :app:kspGithubDebugKotlin
 
-      - name: Assemble, test and lint
-        run: ./gradlew assembleDebug assembleGithubRelease testFdroidDebugUnitTest testGithubDebugUnitTest lintFdroidDebug lintGithubDebug
+      - name: Run ${{ matrix.check }}
+        run: ./gradlew ${{ matrix.tasks }}
 
       # Room writes app/schemas while compiling. A schema missing from the commit means a database
       # change without its exported schema; the artifact below has the generated files.
       - name: Check Room schemas are committed
+        if: matrix.check == 'unit-tests'
         run: |
           git add --intent-to-add app/schemas
           git diff --exit-code -- app/schemas
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.check == 'unit-tests'
         with:
           name: room-schemas
           path: app/schemas
 
       - uses: actions/upload-artifact@v4
+        if: matrix.check == 'assemble'
         with:
           name: debug-apks
           path: app/build/outputs/apk/*/debug/*.apk
@@ -55,7 +74,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: reports
+          name: reports-${{ matrix.check }}
           path: |
             app/build/reports
             app/build/test-results
