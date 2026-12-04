@@ -23,10 +23,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uk.co.aaronburt.rtsp.R
 import uk.co.aaronburt.rtsp.RtspApplication
+import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.discovery.AndroidLocalNetwork
 import uk.co.aaronburt.rtsp.player.LiveStreamController
 import uk.co.aaronburt.rtsp.player.Media3Engine
@@ -38,11 +40,14 @@ private const val CHANNEL = "casting"
 private const val NOTIFICATION_ID = 1101
 private const val LOCK_TAG = "rtsp:casting"
 private const val RECONNECT_ATTEMPTS = 10
+/** How long a multiview tile whose camera gave up waits before trying again. The grid carries on meanwhile. */
+private const val GRID_RETRY_MS = 30_000L
 
 /**
  * Casts a camera to a TV. The TV cannot play the camera's RTSP stream itself, so this service holds the
  * camera connection, repackages its video (without re-encoding) and serves it on the local network, then
- * tells the TV to play it. It runs in the foreground so casting carries on with the app closed or the
+ * tells the TV to play it. For the multiview grid, it plays every camera, draws them side by side and
+ * encodes that as one video with [GridEncoder], since a TV plays only one video at a time. It runs in the foreground so casting carries on with the app closed or the
  * screen off, and its notification can stop it.
  */
 class CastService : Service() {
@@ -59,11 +64,19 @@ class CastService : Service() {
     private class Session(
         val request: CastRequest,
         val server: CastHttpServer,
-        val tap: CastStreamTap,
-        val stream: LiveStreamController,
         val target: CastTargetSession,
     ) {
+        val players = mutableListOf<LiveStreamController>()
+        var tap: CastStreamTap? = null
+        var encoder: GridEncoder? = null
         var jobs = mutableListOf<Job>()
+
+        fun releaseSources() {
+            // Players first: they draw into the encoder's surfaces.
+            players.forEach { it.release() }
+            tap?.release()
+            encoder?.release()
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -92,10 +105,11 @@ class CastService : Service() {
         if (previous != null && previous.request == request) return
         previous?.let(::end)
         val casting = controller ?: return finish()
-        val camera = app.container.cameraRepository.get(request.cameraId)
+        val grid = request.grid
+        val cameras = (grid?.cameraIds ?: listOf(request.cameraId)).map { app.container.cameraRepository.get(it) }
         val host = AndroidLocalNetwork(this).localAddress()?.address
-        if (camera == null || host == null) {
-            fail(request, getString(if (camera == null) R.string.cast_error_camera_missing else R.string.cast_error_no_wifi))
+        if (cameras.all { it == null } || host == null) {
+            fail(request, getString(if (host != null) R.string.cast_error_camera_missing else R.string.cast_error_no_wifi))
             return
         }
         val stream = CastStream()
@@ -105,34 +119,33 @@ class CastService : Service() {
             fail(request, e.message ?: getString(R.string.cast_error_generic))
             return
         }
-        val tap = CastStreamTap(stream) { mime ->
-            scope.launch { fail(request, getString(R.string.cast_error_codec, mime ?: "?")) }
-        }
-        val player = LiveStreamController(
-            Media3Engine(this, tap, headless = true),
-            scope,
-            ReconnectPolicy(maxAttempts = if (camera.autoReconnect) RECONNECT_ATTEMPTS else 0),
-        )
         val target: CastTargetSession = when (val device = request.device) {
             is CastDevice.Chromecast -> ChromecastSession(device) { reason ->
                 scope.launch { if (reason == null) stopCasting() else fail(request, reason) }
             }
             is CastDevice.Dlna -> DlnaSession(device)
         }
-        val current = Session(request, server, tap, player, target)
+        val current = Session(request, server, target)
         session = current
         holdLocks()
-        player.setMuted(true)
-        player.start(camera.toStreamConfig(), request.quality)
-        current.jobs += scope.launch {
-            player.state.collect { state ->
-                if (state is StreamState.Failed) fail(request, getString(R.string.cast_error_stream, state.reason))
+        val title: String
+        if (grid == null) {
+            val camera = cameras.single()!!
+            title = camera.name
+            playCamera(current, camera, stream)
+        } else {
+            title = request.cameraName
+            try {
+                playGrid(current, grid, cameras, stream)
+            } catch (e: Exception) {
+                fail(request, getString(R.string.cast_error_grid, e.message ?: getString(R.string.cast_error_generic)))
+                return
             }
         }
         current.jobs += scope.launch {
             try {
                 stopping?.join()
-                target.play(CastUrls(hls = server.hlsUrl(host), liveTs = server.liveTsUrl(host)), camera.name)
+                target.play(CastUrls(hls = server.hlsUrl(host), liveTs = server.liveTsUrl(host)), title)
                 if (session === current) {
                     casting.update(CastState.Active(request.cameraId, request.cameraName, request.device, connected = true))
                     updateNotification()
@@ -144,6 +157,64 @@ class CastService : Service() {
             }
         }
         updateNotification()
+    }
+
+    /** One camera, repackaged as it comes. Casting stops if the camera is lost. */
+    private fun playCamera(session: Session, camera: Camera, stream: CastStream) {
+        val request = session.request
+        val tap = CastStreamTap(stream) { mime ->
+            scope.launch { fail(request, getString(R.string.cast_error_codec, mime ?: "?")) }
+        }
+        val player = LiveStreamController(
+            Media3Engine(this, tap, headless = true),
+            scope,
+            ReconnectPolicy(maxAttempts = if (camera.autoReconnect) RECONNECT_ATTEMPTS else 0),
+        )
+        session.tap = tap
+        session.players += player
+        player.setMuted(true)
+        player.start(camera.toStreamConfig(), request.quality)
+        session.jobs += scope.launch {
+            player.state.collect { state ->
+                if (state is StreamState.Failed) fail(request, getString(R.string.cast_error_stream, state.reason))
+            }
+        }
+    }
+
+    /**
+     * Every camera in the grid, decoded into [GridEncoder]'s tiles and encoded as one video. A camera that is
+     * lost leaves its tile dark and is tried again later, while the others carry on.
+     */
+    private fun playGrid(session: Session, grid: CastGrid, cameras: List<Camera?>, stream: CastStream) {
+        val request = session.request
+        val encoder = GridEncoder(grid, cameras.map { it?.name }, stream) { reason ->
+            scope.launch { fail(request, getString(R.string.cast_error_grid, reason)) }
+        }
+        session.encoder = encoder
+        val surfaces = encoder.start()
+        cameras.forEachIndexed { index, camera ->
+            if (camera == null || index >= surfaces.size) return@forEachIndexed
+            val player = LiveStreamController(
+                Media3Engine(this),
+                scope,
+                ReconnectPolicy(maxAttempts = if (camera.autoReconnect) RECONNECT_ATTEMPTS else 0),
+            )
+            session.players += player
+            player.setSurface(surfaces[index])
+            player.setMuted(true)
+            player.start(camera.toStreamConfig(), request.quality)
+            session.jobs += scope.launch {
+                player.frameSize.collect { size -> if (size != null) encoder.setVideoSize(index, size) }
+            }
+            session.jobs += scope.launch {
+                player.state.collect { state ->
+                    if (state is StreamState.Failed) {
+                        delay(GRID_RETRY_MS)
+                        player.retry()
+                    }
+                }
+            }
+        }
     }
 
     private fun fail(request: CastRequest, message: String) {
@@ -168,8 +239,7 @@ class CastService : Service() {
 
     private fun end(ended: Session) {
         ended.jobs.forEach { it.cancel() }
-        ended.stream.release()
-        ended.tap.release()
+        ended.releaseSources()
         // The service may be on its way out, so stopping the TV must not depend on its scope.
         val before = stopping
         stopping = CoroutineScope(Dispatchers.IO).launch {

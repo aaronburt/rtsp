@@ -17,8 +17,14 @@ import uk.co.aaronburt.rtsp.player.StreamQuality
 
 private const val DLNA_SEARCH_INTERVAL_MS = 10_000L
 
-/** What [CastService] should cast next. */
-data class CastRequest(val cameraId: String, val cameraName: String, val quality: StreamQuality, val device: CastDevice)
+/** What [CastService] should cast next: one camera, or the multiview [grid] when it is set. */
+data class CastRequest(
+    val cameraId: String,
+    val cameraName: String,
+    val quality: StreamQuality,
+    val device: CastDevice,
+    val grid: CastGrid? = null,
+)
 
 /**
  * Keeps the casting state for the app and hands the work to [CastService], which holds the camera stream
@@ -57,6 +63,12 @@ class ServiceCastController(
     override fun start(cameraId: String, cameraName: String, quality: StreamQuality, device: CastDevice) {
         request = CastRequest(cameraId, cameraName, quality, device)
         mutableState.value = CastState.Active(cameraId, cameraName, device, connected = false)
+        startService()
+    }
+
+    override fun startGrid(grid: CastGrid, title: String, quality: StreamQuality, device: CastDevice) {
+        request = CastRequest(MULTIVIEW_CAST_ID, title, quality, device, grid)
+        mutableState.value = CastState.Active(MULTIVIEW_CAST_ID, title, device, connected = false)
         startService()
     }
 

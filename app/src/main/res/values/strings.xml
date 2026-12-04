@@ -310,4 +310,11 @@
     <string name="cast_error_codec">TVs cannot play this camera\'s %1$s video</string>
     <string name="cast_error_stream">lost the camera (%1$s)</string>
     <string name="cast_error_generic">something went wrong</string>
+    <string name="cast_error_grid">could not make the multiview video (%1$s)</string>
+    <string name="multiview_cast_title">Multiview</string>
+    <string name="multiview_cast_warning_title">Casting multiview uses a lot more battery</string>
+    <string name="multiview_cast_warning_body">A TV can only play one video, so this phone has to decode all %1$d cameras, draw the grid and encode it again as one video. Expect the battery to drain much faster and the phone to get warm, and the TV to run a second or two further behind. Plug the phone in for long sessions.\n\nCasting a single camera costs far less, because its video is sent on as it is.</string>
+    <string name="multiview_cast_warning_continue">Cast anyway</string>
+    <string name="multiview_casting_title">Multiview is on %1$s</string>
+    <string name="multiview_casting_body">This phone is decoding and re-encoding %1$d cameras for the TV, which drains the battery quickly. The grid is paused here to save power.</string>
 </resources>

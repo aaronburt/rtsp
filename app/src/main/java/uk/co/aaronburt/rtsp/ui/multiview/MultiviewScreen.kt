@@ -18,11 +18,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -42,10 +45,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uk.co.aaronburt.rtsp.R
+import uk.co.aaronburt.rtsp.cast.CastController
+import uk.co.aaronburt.rtsp.cast.CastDevice
+import uk.co.aaronburt.rtsp.cast.CastGrid
+import uk.co.aaronburt.rtsp.cast.CastState
+import uk.co.aaronburt.rtsp.cast.MULTIVIEW_CAST_ID
+import uk.co.aaronburt.rtsp.cast.NoCasting
 import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.player.StreamQuality
 import uk.co.aaronburt.rtsp.player.StreamStatus
@@ -56,6 +66,9 @@ import uk.co.aaronburt.rtsp.ui.components.SnapshotImage
 import uk.co.aaronburt.rtsp.ui.components.StatusDot
 import uk.co.aaronburt.rtsp.ui.components.rememberClock
 import uk.co.aaronburt.rtsp.ui.components.rememberSnapshot
+import uk.co.aaronburt.rtsp.ui.live.CastDeviceDialog
+import uk.co.aaronburt.rtsp.ui.live.CastHeaderButton
+import uk.co.aaronburt.rtsp.ui.live.CastStatusCard
 import uk.co.aaronburt.rtsp.ui.live.PlayerSlot
 import uk.co.aaronburt.rtsp.ui.theme.Danger
 import uk.co.aaronburt.rtsp.ui.theme.DangerContainer
@@ -85,6 +98,7 @@ fun MultiviewScreen(
     showClock: Boolean,
     useMainStream: Boolean,
     modifier: Modifier = Modifier,
+    casting: CastController = NoCasting,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var layoutIndex by rememberSaveable { mutableIntStateOf(GridLayout.Quad.ordinal) }
@@ -94,11 +108,67 @@ fun MultiviewScreen(
     LandscapeLockEffect()
     ImmersiveEffect(enabled = true)
 
+    val castState by casting.state.collectAsStateWithLifecycle()
+    val castingGrid = (castState as? CastState.Active)?.takeIf { it.cameraId == MULTIVIEW_CAST_ID }
+    val gridTitle = stringResource(R.string.multiview_cast_title)
+    val gridFor = { forLayout: GridLayout ->
+        CastGrid(state.all.take(forLayout.columns * forLayout.rows).map { it.id }, forLayout.columns, forLayout.rows)
+    }
+    val qualityFor = { forLayout: GridLayout ->
+        if (useMainStream && forLayout.allowsMainStream) StreamQuality.Main else StreamQuality.Sub
+    }
+    var castWarning by remember { mutableStateOf(false) }
+    var castPicker by remember { mutableStateOf(false) }
+    if (castWarning) {
+        MultiviewCastWarning(
+            cameras = minOf(state.all.size, layout.columns * layout.rows),
+            onContinue = {
+                castWarning = false
+                castPicker = true
+            },
+            onDismiss = { castWarning = false },
+        )
+    }
+    if (castPicker) {
+        CastDeviceDialog(
+            controller = casting,
+            onPick = { device: CastDevice ->
+                castPicker = false
+                val single = state.all.firstOrNull()
+                if (layout == GridLayout.Single && single != null) {
+                    // One camera needs no grid: send its video on as it is, which costs far less.
+                    casting.start(single.id, single.name, quality, device)
+                } else {
+                    casting.startGrid(gridFor(layout), gridTitle, quality, device)
+                }
+            },
+            onDismiss = { castPicker = false },
+        )
+    }
+
     Row(modifier = modifier.fillMaxSize().background(Color.Black)) {
-        Column(
+        if (castingGrid != null) {
+            MultiviewCastingPanel(
+                deviceName = castingGrid.device.name,
+                connected = castingGrid.connected,
+                cameras = minOf(state.all.size, layout.columns * layout.rows),
+                onStop = casting::stop,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+        } else Column(
             modifier = Modifier.weight(1f).fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            if (castState is CastState.Failed) {
+                Box(modifier = Modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp)) {
+                    CastStatusCard(
+                        state = castState,
+                        cameraId = MULTIVIEW_CAST_ID,
+                        onStop = casting::stop,
+                        onDismissError = casting::dismissError,
+                    )
+                }
+            }
             repeat(layout.rows) { row ->
                 Row(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -128,8 +198,22 @@ fun MultiviewScreen(
             clock = clock,
             showClock = showClock,
             layout = layout,
-            onLayout = { layoutIndex = it.ordinal },
+            onLayout = { picked ->
+                layoutIndex = picked.ordinal
+                // Recast the new grid to the same TV. A single tile keeps the grid already on the TV.
+                if (castingGrid != null && picked != GridLayout.Single) {
+                    casting.startGrid(gridFor(picked), gridTitle, qualityFor(picked), castingGrid.device)
+                }
+            },
             onExit = onExit,
+            castingGrid = castingGrid != null,
+            onCast = {
+                when {
+                    castingGrid != null -> casting.stop()
+                    layout == GridLayout.Single -> castPicker = true
+                    else -> castWarning = true
+                }
+            },
         )
     }
 }
@@ -243,6 +327,8 @@ private fun ControlRail(
     layout: GridLayout,
     onLayout: (GridLayout) -> Unit,
     onExit: () -> Unit,
+    castingGrid: Boolean,
+    onCast: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -297,6 +383,62 @@ private fun ControlRail(
                 }
             }
         }
-        Box(modifier = Modifier.size(44.dp))
+        CastHeaderButton(castingHere = castingGrid, onClick = onCast)
+    }
+}
+
+/** Says what casting the grid costs before it starts: the phone has to re-encode it, unlike a single camera. */
+@Composable
+private fun MultiviewCastWarning(cameras: Int, onContinue: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.multiview_cast_warning_title)) },
+        text = { Text(stringResource(R.string.multiview_cast_warning_body, cameras)) },
+        confirmButton = { TextButton(onClick = onContinue) { Text(stringResource(R.string.multiview_cast_warning_continue)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/**
+ * Stands in for the grid while it is on the TV. The phone already decodes every camera for the TV, so
+ * playing them here as well would double the work and the camera connections.
+ */
+@Composable
+private fun MultiviewCastingPanel(
+    deviceName: String,
+    connected: Boolean,
+    cameras: Int,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.background(MaterialTheme.colorScheme.background).padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (connected) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_cast),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(36.dp),
+                )
+            } else {
+                CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
+            }
+            Text(
+                text = stringResource(
+                    if (connected) R.string.multiview_casting_title else R.string.cast_status_connecting,
+                    deviceName,
+                ),
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.multiview_casting_body, cameras),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(360.dp),
+            )
+            TextButton(onClick = onStop) { Text(stringResource(R.string.cast_stop)) }
+        }
     }
 }
