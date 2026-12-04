@@ -177,6 +177,7 @@ fun RtspApp(
                     onExit = { navController.popBackStack() },
                     showClock = showClock,
                     useMainStream = multiviewMainStream,
+                    casting = container.casting,
                 )
             }
             composable(Routes.Recordings) {
