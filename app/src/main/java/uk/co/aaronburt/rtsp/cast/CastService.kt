@@ -93,7 +93,7 @@ class CastService : Service() {
         previous?.let(::end)
         val casting = controller ?: return finish()
         val camera = app.container.cameraRepository.get(request.cameraId)
-        val host = AndroidLocalNetwork(this).localAddress()?.host
+        val host = AndroidLocalNetwork(this).localAddress()?.address
         if (camera == null || host == null) {
             fail(request, getString(if (camera == null) R.string.cast_error_camera_missing else R.string.cast_error_no_wifi))
             return
