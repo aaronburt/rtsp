@@ -3,13 +3,15 @@
 ## Unit tests
 
 `./gradlew testGithubDebugUnitTest testFdroidDebugUnitTest` runs on the JVM (with Robolectric where a
-test needs Android). The Build workflow runs them, with lint, on every pull request.
+test needs Android). The Build workflow runs them on every pull request, in parallel with lint and the APK builds (one
+runner each). Pull requests that only change Markdown, `docs/` or `LICENSE` skip Build and Device tests.
 
 ## Device tests
 
 The [Device tests](../.github/workflows/device-tests.yml) workflow runs every instrumented test in
 `app/src/androidTest` on an Android emulator (API 34, x86_64) on every pull request and push to `main`.
-It runs apart from Build and does not take part in releases.
+It runs apart from Build and does not take part in releases. The emulator's system image and a boot
+snapshot are cached (saved by runs on `main`), so most runs skip the download and the cold boot.
 
 Before the emulator starts, the workflow starts local test servers on the runner. The emulator reaches
 them at `10.0.2.2`:

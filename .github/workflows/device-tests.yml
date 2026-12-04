@@ -9,7 +9,10 @@ on:
   push:
     branches:
       - main
+    paths-ignore: [ "**.md", "docs/**", "LICENSE" ]
+  # Docs-only changes skip the emulator; every other change runs it.
   pull_request:
+    paths-ignore: [ "**.md", "docs/**", "LICENSE" ]
 
 permissions:
   contents: read
@@ -43,10 +46,18 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # apt mirrors occasionally stall (one run sat in apt-get update for 26 minutes), so each apt
+      # call gets a time limit and one retry, and apt is skipped when the image already has ffmpeg.
       - name: Install test servers
+        timeout-minutes: 10
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
+          apt_install() {
+            sudo timeout 180 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update -qq &&
+              sudo timeout 240 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq --no-install-recommends ffmpeg
+          }
+          if ! command -v ffmpeg >/dev/null; then
+            apt_install || { echo "apt failed, retrying"; sleep 10; apt_install; }
+          fi
           curl -sSfL "https://github.com/bluenviron/mediamtx/releases/download/${MEDIAMTX_VERSION}/mediamtx_${MEDIAMTX_VERSION}_linux_amd64.tar.gz" \
             | sudo tar -xz -C /usr/local/bin mediamtx
 
@@ -55,6 +66,32 @@ jobs:
         run: |
           ./gradlew :app:kspGithubDebugKotlin
           ./gradlew assembleGithubDebug assembleGithubDebugAndroidTest
+
+      # The system image download (~35 s) and cold boot (~30 s) are cached as an AVD with a boot
+      # snapshot. Once a run on main has saved it, every pull request starts from it (caches saved on
+      # a pull request branch are visible to that branch only). If the snapshot can't be loaded, for
+      # example after an emulator update, the emulator cold boots as before.
+      - name: Restore emulator
+        id: avd-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+            /usr/local/lib/android/sdk/system-images/android-${{ env.API_LEVEL }}/google_apis/x86_64
+          key: avd-${{ env.API_LEVEL }}-google_apis-x86_64-v1
+
+      - name: Create emulator snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ env.API_LEVEL }}
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: false
+          script: echo "Saved the AVD and its boot snapshot for caching."
 
       - name: Start test servers
         run: tools/rtsp-fixtures/start-fixtures.sh "$RUNNER_TEMP/fixture-logs"
