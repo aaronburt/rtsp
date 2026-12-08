@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -99,10 +103,31 @@ fun MultiviewScreen(
     useMainStream: Boolean,
     modifier: Modifier = Modifier,
     casting: CastController = NoCasting,
+    chosenCameraIds: List<String> = emptyList(),
+    onChooseCameras: (List<String>) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var layoutIndex by rememberSaveable { mutableIntStateOf(GridLayout.Quad.ordinal) }
     val layout = GridLayout.entries[layoutIndex]
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    val shown = multiviewCameras(state.all, chosenCameraIds)
+    val pages = pageCount(shown.size, layout)
+    val currentPage = page.coerceIn(0, pages - 1)
+    val onPage = camerasOnPage(shown, layout, currentPage)
+    var choosing by remember { mutableStateOf(false) }
+    if (choosing) {
+        MultiviewCameraPicker(
+            cameras = state.all,
+            chosen = chosenCameraIds.toSet(),
+            onDone = { picked ->
+                choosing = false
+                // Every camera picked is the same as no choice, which also keeps new cameras showing.
+                onChooseCameras(if (picked.size == state.all.size) emptyList() else picked)
+                page = 0
+            },
+            onDismiss = { choosing = false },
+        )
+    }
     val quality = if (useMainStream && layout.allowsMainStream) StreamQuality.Main else StreamQuality.Sub
     val clock = rememberClock(enabled = showClock)
     LandscapeLockEffect()
@@ -112,7 +137,9 @@ fun MultiviewScreen(
     val castingGrid = (castState as? CastState.Active)?.takeIf { it.cameraId == MULTIVIEW_CAST_ID }
     val gridTitle = stringResource(R.string.multiview_cast_title)
     val gridFor = { forLayout: GridLayout ->
-        CastGrid(state.all.take(forLayout.columns * forLayout.rows).map { it.id }, forLayout.columns, forLayout.rows)
+        val firstOnPage = shown.indexOfFirst { it.id == onPage.firstOrNull()?.id }.coerceAtLeast(0)
+        val grid = camerasOnPage(shown, forLayout, firstOnPage / (forLayout.columns * forLayout.rows))
+        CastGrid(grid.map { it.id }, forLayout.columns, forLayout.rows)
     }
     val qualityFor = { forLayout: GridLayout ->
         if (useMainStream && forLayout.allowsMainStream) StreamQuality.Main else StreamQuality.Sub
@@ -121,7 +148,7 @@ fun MultiviewScreen(
     var castPicker by remember { mutableStateOf(false) }
     if (castWarning) {
         MultiviewCastWarning(
-            cameras = minOf(state.all.size, layout.columns * layout.rows),
+            cameras = onPage.size,
             onContinue = {
                 castWarning = false
                 castPicker = true
@@ -134,7 +161,7 @@ fun MultiviewScreen(
             controller = casting,
             onPick = { device: CastDevice ->
                 castPicker = false
-                val single = state.all.firstOrNull()
+                val single = onPage.firstOrNull()
                 if (layout == GridLayout.Single && single != null) {
                     // One camera needs no grid: send its video on as it is, which costs far less.
                     casting.start(single.id, single.name, quality, device)
@@ -151,7 +178,7 @@ fun MultiviewScreen(
             MultiviewCastingPanel(
                 deviceName = castingGrid.device.name,
                 connected = castingGrid.connected,
-                cameras = minOf(state.all.size, layout.columns * layout.rows),
+                cameras = onPage.size,
                 onStop = casting::stop,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -175,7 +202,7 @@ fun MultiviewScreen(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     repeat(layout.columns) { column ->
-                        val camera = state.all.getOrNull(row * layout.columns + column)
+                        val camera = onPage.getOrNull(row * layout.columns + column)
                         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                             if (camera != null) {
                                 key(camera.id) {
@@ -199,6 +226,7 @@ fun MultiviewScreen(
             showClock = showClock,
             layout = layout,
             onLayout = { picked ->
+                page = pageAfterLayoutChange(currentPage, layout, picked)
                 layoutIndex = picked.ordinal
                 // Recast the new grid to the same TV. A single tile keeps the grid already on the TV.
                 if (castingGrid != null && picked != GridLayout.Single) {
@@ -206,6 +234,17 @@ fun MultiviewScreen(
                 }
             },
             onExit = onExit,
+            page = currentPage,
+            pages = pages,
+            onNextPage = {
+                page = (currentPage + 1) % pages
+                // A grid on the TV follows the page shown here.
+                if (castingGrid != null && layout != GridLayout.Single) {
+                    val next = camerasOnPage(shown, layout, page)
+                    casting.startGrid(CastGrid(next.map { it.id }, layout.columns, layout.rows), gridTitle, quality, castingGrid.device)
+                }
+            },
+            onChooseCameras = { choosing = true },
             castingGrid = castingGrid != null,
             onCast = {
                 when {
@@ -327,6 +366,10 @@ private fun ControlRail(
     layout: GridLayout,
     onLayout: (GridLayout) -> Unit,
     onExit: () -> Unit,
+    page: Int,
+    pages: Int,
+    onNextPage: () -> Unit,
+    onChooseCameras: () -> Unit,
     castingGrid: Boolean,
     onCast: () -> Unit,
 ) {
@@ -363,7 +406,7 @@ private fun ControlRail(
                     val selected = option == layout
                     Box(
                         modifier = Modifier
-                            .size(width = 52.dp, height = 40.dp)
+                            .size(width = 52.dp, height = 36.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                             .selectable(selected = selected, role = Role.RadioButton, onClick = { onLayout(option) }),
@@ -383,8 +426,72 @@ private fun ControlRail(
                 }
             }
         }
-        CastHeaderButton(castingHere = castingGrid, onClick = onCast)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (pages > 1) {
+                val pageLabel = stringResource(R.string.multiview_next_page, page + 1, pages)
+                TextButton(
+                    onClick = onNextPage,
+                    modifier = Modifier.height(36.dp).semantics { contentDescription = pageLabel },
+                ) {
+                    Text(text = "${page + 1}/$pages", style = MonoTiny.copy(fontSize = 13.sp))
+                }
+            }
+            IconButton(onClick = onChooseCameras, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_edit),
+                    contentDescription = stringResource(R.string.multiview_choose_cameras),
+                )
+            }
+            CastHeaderButton(castingHere = castingGrid, onClick = onCast)
+        }
     }
+}
+
+/** A checklist of every camera. Nothing ticked is not allowed, since an empty grid shows nothing. */
+@Composable
+private fun MultiviewCameraPicker(
+    cameras: List<Camera>,
+    chosen: Set<String>,
+    onDone: (List<String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var ticked by remember {
+        mutableStateOf(if (chosen.isEmpty()) cameras.map { it.id }.toSet() else chosen.intersect(cameras.map { it.id }.toSet()))
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.multiview_choose_cameras)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                cameras.forEach { camera ->
+                    val checked = camera.id in ticked
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(value = checked, role = Role.Checkbox, onValueChange = {
+                                ticked = if (it) ticked + camera.id else ticked - camera.id
+                            })
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = checked, onCheckedChange = null)
+                        Text(text = camera.name, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = ticked.isNotEmpty(),
+                onClick = { onDone(cameras.map { it.id }.filter { it in ticked }) },
+            ) { Text(stringResource(R.string.multiview_choose_done)) }
+        },
+        dismissButton = {
+            TextButton(onClick = { ticked = cameras.map { it.id }.toSet() }) {
+                Text(stringResource(R.string.multiview_choose_all))
+            }
+        },
+    )
 }
 
 /** Says what casting the grid costs before it starts: the phone has to re-encode it, unlike a single camera. */
