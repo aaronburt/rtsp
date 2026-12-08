@@ -38,6 +38,7 @@ import uk.co.aaronburt.rtsp.update.UpdateSettingsSection
 import uk.co.aaronburt.rtsp.sharing.CameraBackupSection
 import uk.co.aaronburt.rtsp.security.AppLock
 import uk.co.aaronburt.rtsp.security.AppLockSection
+import uk.co.aaronburt.rtsp.ui.live.LocalPictureInPicture
 import uk.co.aaronburt.rtsp.widget.WidgetPreferences
 import uk.co.aaronburt.rtsp.widget.WidgetScheduler
 
@@ -61,6 +62,8 @@ fun SettingsScreen(
     val refreshPreviews by preferences.refreshPreviews.collectAsStateWithLifecycle()
     val subStreamOnMobileData by uiPreferences.subStreamOnMobileData.collectAsStateWithLifecycle()
     val stampSnapshots by uiPreferences.stampSnapshots.collectAsStateWithLifecycle()
+    val autoPictureInPicture by preferences.autoPictureInPicture.collectAsStateWithLifecycle()
+    val pictureInPictureSupported = LocalPictureInPicture.current.supported
     val latencyLabel = stringResource(R.string.field_latency)
     val context = LocalContext.current.applicationContext
     val widgetPreferences = remember { WidgetPreferences.create(context) }
@@ -161,6 +164,14 @@ fun SettingsScreen(
                 checked = pinchToZoom,
                 onCheckedChange = preferences::setPinchToZoom,
             )
+            if (pictureInPictureSupported) {
+                SwitchRow(
+                    title = stringResource(R.string.settings_auto_pip_title),
+                    subtitle = stringResource(R.string.settings_auto_pip_subtitle),
+                    checked = autoPictureInPicture,
+                    onCheckedChange = preferences::setAutoPictureInPicture,
+                )
+            }
             SwitchRow(
                 title = stringResource(R.string.settings_show_clock_title),
                 subtitle = stringResource(R.string.settings_show_clock_subtitle),

@@ -35,6 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +106,8 @@ fun LiveScreen(
     onSwitchCamera: ((String) -> Unit)? = null,
     /** Draws the camera name and time on saved snapshots. */
     stampSnapshots: Boolean = false,
+    zoomPresets: ZoomPresetStore = NoZoomPresets,
+    autoPictureInPicture: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val camera = state.camera
@@ -161,9 +166,25 @@ fun LiveScreen(
             if (target != null && target != camera.id) onSwitchCamera?.invoke(target)
         },
     )
+    var presets by remember(camera.id) { mutableStateOf(zoomPresets.presets(camera.id)) }
+    val savePresets = remember(camera.id) {
+        { updated: List<ZoomPreset> ->
+            presets = updated
+            zoomPresets.setPresets(camera.id, updated)
+        }
+    }
+    val frameAspect by remember(camera.id) { derivedStateOf { playerDetails.value.frameSize?.aspectRatio } }
+    val autoEnter = if (autoPictureInPicture && pipEnabled) AutoEnterRequest(frameAspect ?: (16f / 9f), videoBounds) else null
+    LaunchedEffect(pictureInPicture, autoEnter) { pictureInPicture.setAutoEnter(autoEnter) }
+    DisposableEffect(pictureInPicture) { onDispose { pictureInPicture.setAutoEnter(null) } }
     val player = remember(camera.id) {
         movableContentOf { current: Camera, quality: StreamQuality, muted: Boolean, zoomEnabled: Boolean ->
-            ZoomableVideo(enabled = zoomEnabled, controlsVisible = !videoOnly) {
+            ZoomableVideo(
+                enabled = zoomEnabled,
+                controlsVisible = !videoOnly,
+                presets = presets,
+                onPresetsChange = savePresets,
+            ) {
                 val zoom = LocalVideoZoom.current
                 SideEffect { zoomRef[0] = zoom }
                 playerSlot(current, quality, muted, Modifier.fillMaxSize()) {

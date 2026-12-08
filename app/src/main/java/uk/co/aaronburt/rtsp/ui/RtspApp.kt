@@ -158,6 +158,7 @@ fun RtspApp(
     val showClock by container.displayPreferences.showClock.collectAsStateWithLifecycle()
     val allowRecording by container.displayPreferences.allowRecording.collectAsStateWithLifecycle()
     val pinchToZoom by container.displayPreferences.pinchToZoom.collectAsStateWithLifecycle()
+    val autoPictureInPicture by container.displayPreferences.autoPictureInPicture.collectAsStateWithLifecycle()
     val multiviewMainStream by container.displayPreferences.multiviewMainStream.collectAsStateWithLifecycle()
     val multiviewCameraIds by container.displayPreferences.multiviewCameraIds.collectAsStateWithLifecycle()
     val refreshPreviews by container.displayPreferences.refreshPreviews.collectAsStateWithLifecycle()
@@ -279,6 +280,8 @@ fun RtspApp(
                             launchSingleTop = true
                         }
                     },
+                    zoomPresets = container.zoomPresets,
+                    autoPictureInPicture = autoPictureInPicture,
                 )
             }
             composable(

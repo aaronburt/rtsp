@@ -27,6 +27,7 @@ import uk.co.aaronburt.rtsp.cast.CastService
 import uk.co.aaronburt.rtsp.cast.ChromecastDiscovery
 import uk.co.aaronburt.rtsp.cast.ServiceCastController
 import uk.co.aaronburt.rtsp.data.AppContainer
+import uk.co.aaronburt.rtsp.ui.live.SharedZoomPresetStore
 import uk.co.aaronburt.rtsp.data.PersistentCameraRepository
 import uk.co.aaronburt.rtsp.data.MonitoredCameraRepository
 import uk.co.aaronburt.rtsp.discovery.AndroidLocalNetwork
@@ -112,6 +113,7 @@ class RtspApplication : Application() {
             uiPreferences = SharedUiPreferences.create(this),
             mobileData = AndroidMobileDataCheck(this),
             deleteScope = scope,
+            zoomPresets = SharedZoomPresetStore.create(this),
             recordingStore = recordingStore,
             recordingController = BackgroundRecordingController(streamRecorder) { RecordingService.start(this, it) },
             recordingFolders = recordingStore,

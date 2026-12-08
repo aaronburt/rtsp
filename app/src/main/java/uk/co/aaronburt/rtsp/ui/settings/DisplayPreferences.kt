@@ -13,6 +13,9 @@ interface DisplayPreferences {
     val multiviewMainStream: StateFlow<Boolean>
     val refreshPreviews: StateFlow<Boolean>
 
+    /** Whether a live camera goes into picture-in-picture when the person leaves the app. */
+    val autoPictureInPicture: StateFlow<Boolean>
+
     /** The cameras picked for multiview, or empty for all of them. */
     val multiviewCameraIds: StateFlow<List<String>>
 
@@ -26,6 +29,8 @@ interface DisplayPreferences {
     fun setRefreshPreviews(enabled: Boolean)
 
     fun setMultiviewCameraIds(ids: List<String>)
+
+    fun setAutoPictureInPicture(enabled: Boolean)
 }
 
 class InMemoryDisplayPreferences(
@@ -34,7 +39,15 @@ class InMemoryDisplayPreferences(
     initialPinchToZoom: Boolean = false,
     initialMultiviewMainStream: Boolean = false,
     initialRefreshPreviews: Boolean = false,
+    initialAutoPictureInPicture: Boolean = false,
 ) : DisplayPreferences {
+    private val mutableAutoPictureInPicture = MutableStateFlow(initialAutoPictureInPicture)
+    override val autoPictureInPicture: StateFlow<Boolean> = mutableAutoPictureInPicture.asStateFlow()
+
+    override fun setAutoPictureInPicture(enabled: Boolean) {
+        mutableAutoPictureInPicture.value = enabled
+    }
+
     private val mutableShowClock = MutableStateFlow(initialShowClock)
     private val mutableAllowRecording = MutableStateFlow(initialAllowRecording)
     private val mutablePinchToZoom = MutableStateFlow(initialPinchToZoom)
@@ -75,6 +88,14 @@ class InMemoryDisplayPreferences(
 }
 
 class SharedDisplayPreferences(private val prefs: SharedPreferences) : DisplayPreferences {
+    private val mutableAutoPictureInPicture = MutableStateFlow(prefs.getBoolean(KEY_AUTO_PIP, true))
+    override val autoPictureInPicture: StateFlow<Boolean> = mutableAutoPictureInPicture.asStateFlow()
+
+    override fun setAutoPictureInPicture(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_PIP, enabled).apply()
+        mutableAutoPictureInPicture.value = enabled
+    }
+
     private val mutableShowClock = MutableStateFlow(prefs.getBoolean(KEY_SHOW_CLOCK, false))
 
     private val mutableAllowRecording = MutableStateFlow(prefs.getBoolean(KEY_ALLOW_RECORDING, false))
@@ -130,6 +151,7 @@ class SharedDisplayPreferences(private val prefs: SharedPreferences) : DisplayPr
         private const val KEY_MULTIVIEW_MAIN_STREAM = "multiview_main_stream"
         private const val KEY_REFRESH_PREVIEWS = "refresh_previews"
         private const val KEY_MULTIVIEW_CAMERAS = "multiview_cameras"
+        private const val KEY_AUTO_PIP = "auto_picture_in_picture"
         private const val ID_SEPARATOR = "\n"
 
         fun create(context: Context) =

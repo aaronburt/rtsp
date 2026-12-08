@@ -50,6 +50,11 @@ class MainActivity : FragmentActivity() {
         pictureInPicture.onModeChanged(isInPictureInPictureMode)
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        pictureInPicture.onUserLeaveHint()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

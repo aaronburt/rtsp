@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -45,7 +46,10 @@ import kotlinx.coroutines.withContext
 import uk.co.aaronburt.rtsp.R
 import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.data.CameraRepository
+import uk.co.aaronburt.rtsp.diagnostics.AppLog
 import uk.co.aaronburt.rtsp.ui.components.SettingsSection
+
+private const val TAG = "Backup"
 
 @Composable
 fun CameraBackupSection(repository: CameraRepository) {
@@ -63,6 +67,8 @@ fun CameraBackupSection(repository: CameraRepository) {
     var selectedPages by remember { mutableStateOf<List<String>>(emptyList()) }
     var restoredCameras by remember { mutableStateOf<List<Camera>>(emptyList()) }
     var savePages by remember { mutableStateOf<List<String>>(emptyList()) }
+    var restoringFile by remember { mutableStateOf(false) }
+    var filePages by remember { mutableStateOf<List<String>>(emptyList()) }
 
     fun save(pageSet: List<String>, tree: Uri? = null) {
         busy = true
@@ -84,6 +90,45 @@ fun CameraBackupSection(repository: CameraRepository) {
         val pages = savePages
         if (uri != null && pages.isNotEmpty()) save(pages, uri)
     }
+    val fileCreator = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(CameraBackupFile.MIME_TYPE)) { uri ->
+        val pages = filePages
+        filePages = emptyList()
+        if (uri == null || pages.isEmpty()) return@rememberLauncherForActivityResult
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { CameraBackupFile.write(context, uri, pages) }
+                AppLog.i(TAG, "Saved encrypted camera backup to a file (${pages.size} part(s))")
+                backupPages = emptyList()
+                savePages = emptyList()
+                error = context.getString(R.string.camera_backup_file_saved)
+            } catch (e: Exception) {
+                AppLog.w(TAG, "Could not save camera backup file", e)
+                error = context.getString(R.string.camera_backup_file_save_failed)
+            } finally {
+                busy = false
+            }
+        }
+    }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                selectedPages = withContext(Dispatchers.IO) { CameraBackupFile.read(context, uri) }
+                restoringFile = true
+                restorePassword = ""
+                showRestorePassword = true
+            } catch (e: Exception) {
+                AppLog.w(TAG, "Could not read camera backup file", e)
+                error = context.getString(R.string.camera_backup_file_read_failed)
+            } finally {
+                busy = false
+            }
+        }
+    }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) {
             busy = true
@@ -94,6 +139,7 @@ fun CameraBackupSection(repository: CameraRepository) {
                         require(uris.size <= 256)
                         uris.map { CameraBackupImages.readQr(context, it) }
                     }
+                    restoringFile = false
                     restorePassword = ""
                     showRestorePassword = true
                 } catch (_: Exception) {
@@ -121,6 +167,13 @@ fun CameraBackupSection(repository: CameraRepository) {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.camera_backup_restore))
+            }
+            OutlinedButton(
+                onClick = { filePicker.launch(arrayOf("*/*")) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.camera_backup_restore_file))
             }
             if (busy) CircularProgressIndicator()
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -219,14 +272,23 @@ fun CameraBackupSection(repository: CameraRepository) {
                 }
             },
             confirmButton = {
-                Button(
-                    enabled = !busy,
-                    onClick = {
-                        savePages = backupPages
-                        if (Build.VERSION.SDK_INT >= 29) save(backupPages)
-                        else folderPicker.launch(null)
-                    },
-                ) { Text(stringResource(R.string.camera_backup_save_images)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        enabled = !busy,
+                        onClick = {
+                            filePages = backupPages
+                            fileCreator.launch(CameraBackupFile.fileName(System.currentTimeMillis()))
+                        },
+                    ) { Text(stringResource(R.string.camera_backup_save_file)) }
+                    Button(
+                        enabled = !busy,
+                        onClick = {
+                            savePages = backupPages
+                            if (Build.VERSION.SDK_INT >= 29) save(backupPages)
+                            else folderPicker.launch(null)
+                        },
+                    ) { Text(stringResource(R.string.camera_backup_save_images)) }
+                }
             },
             dismissButton = {
                 TextButton(onClick = { if (!busy) { backupPages = emptyList(); savePages = emptyList() } }, enabled = !busy) {
@@ -242,7 +304,13 @@ fun CameraBackupSection(repository: CameraRepository) {
             title = { Text(stringResource(R.string.camera_backup_restore_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.camera_backup_restore_secret_hint, selectedPages.size))
+                    Text(
+                        if (restoringFile) {
+                            stringResource(R.string.camera_backup_restore_file_hint)
+                        } else {
+                            stringResource(R.string.camera_backup_restore_secret_hint, selectedPages.size)
+                        },
+                    )
                     OutlinedTextField(
                         value = restorePassword,
                         onValueChange = { if (it.length <= 1_024) restorePassword = it },
