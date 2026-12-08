@@ -160,7 +160,7 @@ class DlnaDiscovery(private val timeoutMs: Long = 4_000) {
 
 /** Plays the live MPEG-TS stream on a DLNA renderer through its AVTransport service. */
 class DlnaSession(private val device: CastDevice.Dlna) : CastTargetSession {
-    override suspend fun play(stream: CastUrls, title: String) = withContext(Dispatchers.IO) {
+    override suspend fun play(stream: CastUrls, title: String): Unit = withContext(Dispatchers.IO) {
         AppLog.i("Dlna", "Casting to '${device.name}' (${device.avTransportUrl}), stream ${stream.liveTs}")
         // Some renderers refuse a new URI while something else is playing.
         runCatching { action("Stop", "") }
