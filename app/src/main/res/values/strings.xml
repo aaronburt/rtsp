@@ -59,6 +59,22 @@
     <string name="recording_folder_choose">Choose folder</string>
     <string name="recording_folder_choose_again">Choose again</string>
     <string name="recording_folder_use_app_storage">Use app storage</string>
+    <string name="shortcut_camera_fallback">Camera</string>
+    <string name="shortcut_camera_deleted">This camera was deleted</string>
+    <string name="tile_label">Cameras</string>
+    <string name="tile_stop_recording">Stop recording</string>
+    <plurals name="tile_recording_count">
+        <item quantity="one">%1$d camera recording</item>
+        <item quantity="other">%1$d cameras recording</item>
+    </plurals>
+    <string name="retention_title">Clear old recordings</string>
+    <string name="retention_hint">Deletes the oldest recordings automatically. The newest one is always kept.</string>
+    <string name="retention_size_label">Keep up to</string>
+    <string name="retention_age_label">Delete after</string>
+    <string name="retention_no_limit">No limit</string>
+    <string name="retention_gb">%1$d GB</string>
+    <string name="retention_never">Never</string>
+    <string name="retention_days">%1$d days</string>
     <string name="recording_folder_pick_failed">Couldn\'t use that folder. Try another one.</string>
     <string name="recording_channel_name">Recording</string>
     <string name="recording_channel_description">Shows while a camera is being recorded, with a button to stop.</string>
@@ -177,6 +193,10 @@
 
     <string name="multiview_open">Open %1$s</string>
     <string name="multiview_exit">Exit multiview</string>
+    <string name="multiview_next_page">Page %1$d of %2$d. Show the next page.</string>
+    <string name="multiview_choose_cameras">Choose cameras</string>
+    <string name="multiview_choose_done">Done</string>
+    <string name="multiview_choose_all">Select all</string>
     <string name="player_connecting">Connecting</string>
     <string name="player_buffering">Buffering</string>
     <string name="player_reconnecting">Reconnecting in %1$ds (attempt %2$d of %3$d)</string>
@@ -207,6 +227,13 @@
     <string name="widget_empty_title">No cameras yet</string>
     <string name="widget_add_camera">Add a camera</string>
     <string name="widget_refresh">Refresh</string>
+    <string name="settings_alerts_title">Alerts</string>
+    <string name="settings_offline_alerts_title">Alert when a camera goes offline</string>
+    <string name="settings_offline_alerts_subtitle">Checks your cameras about every 15 minutes while the phone is on Wi-Fi, and notifies you once when one stops responding. A camera on your home network only alerts while you are on that network.</string>
+    <string name="offline_alert_channel_name">Camera offline</string>
+    <string name="offline_alert_channel_description">Tells you when a camera stops responding.</string>
+    <string name="offline_alert_title">%1$s is offline</string>
+    <string name="offline_alert_body">It stopped responding at %1$s. Tap to try it.</string>
     <string name="settings_widget_title">Home screen widget</string>
     <string name="settings_widget_unmetered_title">Refresh on Wi-Fi only</string>
     <string name="settings_widget_unmetered_subtitle">The widget opens each camera every 30 minutes to update its snapshot. Keep this on to avoid using mobile data. The refresh button always works.</string>

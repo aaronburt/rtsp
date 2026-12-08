@@ -3,6 +3,8 @@ package uk.co.aaronburt.rtsp.data
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import uk.co.aaronburt.rtsp.alerts.InMemoryOfflineAlertStore
+import uk.co.aaronburt.rtsp.alerts.OfflineAlerts
 import uk.co.aaronburt.rtsp.cast.CastController
 import uk.co.aaronburt.rtsp.cast.NoCasting
 import uk.co.aaronburt.rtsp.discovery.CameraDiscovery
@@ -19,6 +21,7 @@ import uk.co.aaronburt.rtsp.security.InMemoryAppLockStore
 import uk.co.aaronburt.rtsp.recording.NoRecordingStore
 import uk.co.aaronburt.rtsp.recording.RecordingController
 import uk.co.aaronburt.rtsp.recording.RecordingFolderSettings
+import uk.co.aaronburt.rtsp.recording.RecordingRetention
 import uk.co.aaronburt.rtsp.recording.RecordingStore
 import uk.co.aaronburt.rtsp.recording.StreamRecorder
 import uk.co.aaronburt.rtsp.snapshot.NoSnapshotStore
@@ -41,6 +44,8 @@ class AppContainer(
     val recordingController: RecordingController = NoRecordingController,
     /** Null where recordings can only be kept in app storage, as in tests. */
     val recordingFolders: RecordingFolderSettings? = null,
+    /** Deletes old recordings. Null where nothing is pruned, as in tests. */
+    val recordingRetention: RecordingRetention? = null,
     val connectionTester: CameraConnectionTester = NoConnectionTester,
     val streamDefaults: StreamDefaultsPreferences = InMemoryStreamDefaultsPreferences(),
     val appLock: AppLock = AppLock(InMemoryAppLockStore()),
@@ -53,6 +58,8 @@ class AppContainer(
     val ptzConnector: PtzConnector = NoPtz,
     /** Casts a camera to a TV on the local network. */
     val casting: CastController = NoCasting,
+    /** Notifies when a camera goes offline. */
+    val offlineAlerts: OfflineAlerts = OfflineAlerts(InMemoryOfflineAlertStore()),
 ) {
     val cameraRepository: CameraRepository = SnapshotPruningRepository(repository, snapshotStore)
 

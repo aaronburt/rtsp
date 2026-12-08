@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,7 +40,12 @@ class WidgetUpdateObserver(
     }
 }
 
+/**
+ * [hideImages] is true while the app lock is on: the widget then shows names and status but no camera
+ * images, since anyone holding the unlocked phone can see the home screen.
+ */
 fun widgetSignatures(
     cameras: Flow<List<Camera>>,
     snapshots: Flow<Map<String, Snapshot>>,
-): Flow<WidgetSignature> = combine(cameras, snapshots, ::signatureOf)
+    hideImages: Flow<Boolean> = flowOf(false),
+): Flow<WidgetSignature> = combine(cameras, snapshots, hideImages, ::signatureOf)

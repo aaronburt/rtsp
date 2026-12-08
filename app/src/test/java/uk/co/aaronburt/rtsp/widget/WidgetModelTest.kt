@@ -149,6 +149,19 @@ class WidgetModelTest {
     }
 
     @Test
+    fun hidingImagesRedrawsButNewSnapshotsThenChangeNothing() {
+        val cameras = listOf(camera("a"))
+        val snapshot = { at: Long -> mapOf("a" to Snapshot("a", File("a.jpg"), at)) }
+
+        assertNotEquals(signatureOf(cameras, snapshot(1)), signatureOf(cameras, snapshot(1), hideImages = true))
+        assertEquals(signatureOf(cameras, snapshot(1), hideImages = true), signatureOf(cameras, snapshot(2), hideImages = true))
+        assertNotEquals(
+            signatureOf(cameras, snapshot(1), hideImages = true),
+            signatureOf(cameras.map { it.copy(online = false, connectionStatus = CameraConnectionStatus.Offline) }, snapshot(1), hideImages = true),
+        )
+    }
+
+    @Test
     fun signatureIgnoresCamerasBeyondWhatAnyWidgetCanShow() {
         val many = (1..12).map { camera("c$it") }
         val withChangedLast = many.dropLast(1) + many.last().copy(online = false, connectionStatus = CameraConnectionStatus.Offline)

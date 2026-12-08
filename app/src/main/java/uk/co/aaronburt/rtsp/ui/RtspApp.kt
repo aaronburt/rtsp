@@ -109,6 +109,7 @@ fun RtspApp(
     val allowRecording by container.displayPreferences.allowRecording.collectAsStateWithLifecycle()
     val pinchToZoom by container.displayPreferences.pinchToZoom.collectAsStateWithLifecycle()
     val multiviewMainStream by container.displayPreferences.multiviewMainStream.collectAsStateWithLifecycle()
+    val multiviewCameraIds by container.displayPreferences.multiviewCameraIds.collectAsStateWithLifecycle()
     val refreshPreviews by container.displayPreferences.refreshPreviews.collectAsStateWithLifecycle()
     val pipState by LocalPictureInPicture.current.state.collectAsStateWithLifecycle()
 
@@ -178,6 +179,8 @@ fun RtspApp(
                     showClock = showClock,
                     useMainStream = multiviewMainStream,
                     casting = container.casting,
+                    chosenCameraIds = multiviewCameraIds,
+                    onChooseCameras = container.displayPreferences::setMultiviewCameraIds,
                 )
             }
             composable(Routes.Recordings) {
@@ -190,6 +193,8 @@ fun RtspApp(
                     cameraRepository = container.cameraRepository,
                     appLock = container.appLock,
                     recordingFolders = container.recordingFolders,
+                    recordingRetention = container.recordingRetention,
+                    offlineAlerts = container.offlineAlerts,
                 )
             }
             composable(

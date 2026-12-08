@@ -63,6 +63,8 @@ class WidgetTile(
     val camera: Camera,
     val bitmap: Bitmap?,
     val capturedAt: Long?,
+    /** True while the app lock hides camera images from the home screen. */
+    val hidden: Boolean = false,
 )
 
 private val TileScrim = Color(0x99000000)
@@ -78,14 +80,16 @@ class RtspWidget : GlanceAppWidget() {
         val container = (context.applicationContext as RtspApplication).container
         val repository = container.cameraRepository
         val store = container.snapshotStore
-        val initial = loadTiles(awaitLoadedCameras(repository), store.snapshots.value)
+        val appLock = container.appLock
+        val initial = loadTiles(awaitLoadedCameras(repository), store.snapshots.value, appLock.enabled.value)
         provideContent {
             // A running session only recomposes on update; it does not call provideGlance again.
             // Reading the flows here means a refresh that lands while the session is open still shows.
             val cameras by repository.cameras.collectAsState()
             val snapshots by store.snapshots.collectAsState()
-            val tiles by produceState(initial, cameras, snapshots) {
-                value = if (cameras.isEmpty() && !repository.loaded.value) initial else loadTiles(cameras, snapshots)
+            val hideImages by appLock.enabled.collectAsState()
+            val tiles by produceState(initial, cameras, snapshots, hideImages) {
+                value = if (cameras.isEmpty() && !repository.loaded.value) initial else loadTiles(cameras, snapshots, hideImages)
             }
             GlanceTheme(colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) GlanceTheme.colors else AppGlanceColors) {
                 WidgetContent(tiles)
@@ -93,11 +97,16 @@ class RtspWidget : GlanceAppWidget() {
         }
     }
 
-    private suspend fun loadTiles(cameras: List<Camera>, snapshots: Map<String, Snapshot>): List<WidgetTile> =
+    /** With [hideImages] (the app lock is on) no snapshot is decoded, so none can reach the home screen. */
+    private suspend fun loadTiles(
+        cameras: List<Camera>,
+        snapshots: Map<String, Snapshot>,
+        hideImages: Boolean,
+    ): List<WidgetTile> =
         withContext(Dispatchers.IO) {
             orderForWidget(cameras).take(MAX_WIDGET_TILES).map { camera ->
-                val snapshot = snapshots[camera.id]
-                WidgetTile(camera, snapshot?.file?.let(::decodeOrNull), snapshot?.capturedAt)
+                val snapshot = if (hideImages) null else snapshots[camera.id]
+                WidgetTile(camera, snapshot?.file?.let(::decodeOrNull), snapshot?.capturedAt, hidden = hideImages)
             }
         }
 
@@ -163,7 +172,7 @@ private fun Tile(tile: WidgetTile, showTime: Boolean, modifier: GlanceModifier) 
             } else {
                 Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Image(
-                        provider = ImageProvider(R.drawable.ic_videocam_off),
+                        provider = ImageProvider(if (tile.hidden) R.drawable.ic_lock else R.drawable.ic_videocam_off),
                         contentDescription = null,
                         modifier = GlanceModifier.size(24.dp),
                         colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
