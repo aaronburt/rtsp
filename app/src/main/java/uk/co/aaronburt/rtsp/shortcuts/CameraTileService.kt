@@ -1,5 +1,6 @@
 package uk.co.aaronburt.rtsp.shortcuts
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.drawable.Icon
@@ -35,6 +36,8 @@ class CameraTileService : TileService() {
         if (isLocked) unlockAndRun(::openCamera) else openCamera()
     }
 
+    // The Intent overload is only used below Android 14, where the PendingIntent one doesn't exist.
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     private fun openCamera() {
         val first = shortcutCameras(app.container.cameraRepository.cameras.value, max = 1).firstOrNull()
         val intent = first?.let { openCameraIntent(this, it.cameraId) }
