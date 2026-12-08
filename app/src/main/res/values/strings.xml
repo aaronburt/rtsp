@@ -59,6 +59,14 @@
     <string name="recording_folder_choose">Choose folder</string>
     <string name="recording_folder_choose_again">Choose again</string>
     <string name="recording_folder_use_app_storage">Use app storage</string>
+    <string name="retention_title">Clear old recordings</string>
+    <string name="retention_hint">Deletes the oldest recordings automatically. The newest one is always kept.</string>
+    <string name="retention_size_label">Keep up to</string>
+    <string name="retention_age_label">Delete after</string>
+    <string name="retention_no_limit">No limit</string>
+    <string name="retention_gb">%1$d GB</string>
+    <string name="retention_never">Never</string>
+    <string name="retention_days">%1$d days</string>
     <string name="recording_folder_pick_failed">Couldn\'t use that folder. Try another one.</string>
     <string name="recording_channel_name">Recording</string>
     <string name="recording_channel_description">Shows while a camera is being recorded, with a button to stop.</string>

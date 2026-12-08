@@ -190,6 +190,7 @@ fun RtspApp(
                     cameraRepository = container.cameraRepository,
                     appLock = container.appLock,
                     recordingFolders = container.recordingFolders,
+                    recordingRetention = container.recordingRetention,
                 )
             }
             composable(

@@ -29,7 +29,10 @@ import androidx.core.content.FileProvider
 import uk.co.aaronburt.rtsp.recording.BackgroundRecordingController
 import uk.co.aaronburt.rtsp.recording.DocumentTreeRecordingStore
 import uk.co.aaronburt.rtsp.recording.FileRecordingStore
+import uk.co.aaronburt.rtsp.recording.PruningRecordingStore
 import uk.co.aaronburt.rtsp.recording.RecordingLibrary
+import uk.co.aaronburt.rtsp.recording.RecordingRetention
+import uk.co.aaronburt.rtsp.recording.SharedRetentionStore
 import uk.co.aaronburt.rtsp.recording.RecordingService
 import uk.co.aaronburt.rtsp.recording.SharedRecordingFolderPreference
 import uk.co.aaronburt.rtsp.recording.StreamRecorder
@@ -65,7 +68,14 @@ class RtspApplication : Application() {
             preference = SharedRecordingFolderPreference(getSharedPreferences("recording", MODE_PRIVATE)),
             openFolder = { DocumentTreeRecordingStore(contentResolver, it) },
         )
-        streamRecorder = StreamRecorder(recordingStore)
+        val retention = RecordingRetention(
+            store = recordingStore,
+            settings = SharedRetentionStore(getSharedPreferences("recording", MODE_PRIVATE)),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        )
+        // Every saved recording, live or downloaded, gives retention a chance to clear the oldest.
+        val savingStore = PruningRecordingStore(recordingStore, retention::requestPrune)
+        streamRecorder = StreamRecorder(savingStore)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val connectionTester = Media3ConnectionTester(this)
         container = AppContainer(
@@ -88,8 +98,9 @@ class RtspApplication : Application() {
             appLock = AppLock(SharedAppLockStore.create(this)),
             cameraDiscovery = NetworkCameraDiscovery(AndroidLocalNetwork(this)),
             playbackBackends = PlaybackBackends(),
-            playbackDownloader = PlaybackDownloads(recordingStore, CoroutineScope(SupervisorJob() + Dispatchers.Default)),
-            playbackRecorder = StreamRecorder(recordingStore),
+            playbackDownloader = PlaybackDownloads(savingStore, CoroutineScope(SupervisorJob() + Dispatchers.Default)),
+            playbackRecorder = StreamRecorder(savingStore),
+            recordingRetention = retention,
             ptzConnector = OnvifPtzConnector(),
             casting = ServiceCastController(
                 network = AndroidLocalNetwork(this),
@@ -98,6 +109,7 @@ class RtspApplication : Application() {
                 stopService = { CastService.stop(this) },
             ),
         )
+        retention.requestPrune()
         Updater.start(this)
         startWidgetUpdates()
     }
