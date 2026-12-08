@@ -38,8 +38,10 @@ class MultiviewPagesTest {
 
     @Test
     fun changingLayoutKeepsTheFirstCameraOnScreen() {
-        // Page 2 of 2x2 starts at c9, which is on page 1 of 3x3.
-        assertEquals(1, pageAfterLayoutChange(2, GridLayout.Quad, GridLayout.Nine))
+        // Page 2 of 2x2 starts at c9, the last tile of page 0 of 3x3 (c1 to c9).
+        assertEquals(0, pageAfterLayoutChange(2, GridLayout.Quad, GridLayout.Nine))
+        // Page 1 of 2x2 starts at c5, which is page 4 of 1x1.
+        assertEquals(4, pageAfterLayoutChange(1, GridLayout.Quad, GridLayout.Single))
         // Page 1 of 3x3 starts at c10, which is on page 2 of 2x2.
         assertEquals(2, pageAfterLayoutChange(1, GridLayout.Nine, GridLayout.Quad))
     }
