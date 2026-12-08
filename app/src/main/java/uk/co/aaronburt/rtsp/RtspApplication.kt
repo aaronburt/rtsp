@@ -11,6 +11,8 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import androidx.glance.appwidget.updateAll
 import uk.co.aaronburt.rtsp.cast.CastService
 import uk.co.aaronburt.rtsp.cast.ChromecastDiscovery
@@ -123,9 +125,19 @@ class RtspApplication : Application() {
     private fun startWidgetUpdates() {
         val context = this
         WidgetUpdateObserver(
-            signatures = widgetSignatures(container.cameraRepository.cameras, container.snapshotStore.snapshots),
+            signatures = widgetSignatures(
+                container.cameraRepository.cameras,
+                container.snapshotStore.snapshots,
+                container.appLock.enabled,
+            ),
             push = { if (WidgetScheduler.hasWidgets(context)) RtspWidget().updateAll(context) },
         ).start(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        // Turning the app lock on must hide the widget's images at once, not after the usual throttle.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            container.appLock.enabled.drop(1).collect {
+                if (WidgetScheduler.hasWidgets(context)) RtspWidget().updateAll(context)
+            }
+        }
         WidgetScheduler.ensureScheduled(this)
     }
 }

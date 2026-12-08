@@ -88,7 +88,7 @@ fun sampleSizeFor(width: Int, height: Int, limit: Int): Int {
 }
 
 /** The state that decides whether a widget needs redrawing; anything outside it changes nothing visible. */
-data class WidgetSignature(val tiles: List<TileSignature>)
+data class WidgetSignature(val tiles: List<TileSignature>, val hideImages: Boolean = false)
 
 data class TileSignature(
     val id: String,
@@ -98,11 +98,17 @@ data class TileSignature(
     val snapshotAt: Long?,
 )
 
-fun signatureOf(cameras: List<Camera>, snapshots: Map<String, Snapshot>): WidgetSignature =
+fun signatureOf(
+    cameras: List<Camera>,
+    snapshots: Map<String, Snapshot>,
+    hideImages: Boolean = false,
+): WidgetSignature =
     WidgetSignature(
         orderForWidget(cameras).take(MAX_WIDGET_TILES).map {
-            TileSignature(it.id, it.name, it.favourite, statusOf(it), snapshots[it.id]?.capturedAt)
+            // Hidden images never change what is drawn, so a new snapshot alone needs no redraw.
+            TileSignature(it.id, it.name, it.favourite, statusOf(it), if (hideImages) null else snapshots[it.id]?.capturedAt)
         },
+        hideImages,
     )
 
 /** Allows at most one widget push per interval; later requests wait for the rest of the interval. */
