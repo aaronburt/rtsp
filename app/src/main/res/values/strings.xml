@@ -59,6 +59,14 @@
     <string name="recording_folder_choose">Choose folder</string>
     <string name="recording_folder_choose_again">Choose again</string>
     <string name="recording_folder_use_app_storage">Use app storage</string>
+    <string name="shortcut_camera_fallback">Camera</string>
+    <string name="shortcut_camera_deleted">This camera was deleted</string>
+    <string name="tile_label">Cameras</string>
+    <string name="tile_stop_recording">Stop recording</string>
+    <plurals name="tile_recording_count">
+        <item quantity="one">%1$d camera recording</item>
+        <item quantity="other">%1$d cameras recording</item>
+    </plurals>
     <string name="retention_title">Clear old recordings</string>
     <string name="retention_hint">Deletes the oldest recordings automatically. The newest one is always kept.</string>
     <string name="retention_size_label">Keep up to</string>

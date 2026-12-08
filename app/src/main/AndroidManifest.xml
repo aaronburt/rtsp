@@ -61,6 +61,17 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:exported="true" />
 
+        <service
+            android:name=".shortcuts.CameraTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_videocam"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".widget.RtspWidgetReceiver"
             android:exported="true"

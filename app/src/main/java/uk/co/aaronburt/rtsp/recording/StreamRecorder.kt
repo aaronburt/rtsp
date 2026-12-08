@@ -43,6 +43,10 @@ class StreamRecorder(
         mutableErrors.tryEmit(RecordingError(cameraId, message))
     }
 
+    /** Every camera that is recording or waiting to start, for the Quick Settings tile. */
+    fun recordingCameraIds(): List<String> =
+        taps.filterValues { it.status.value != RecordingStatus.Idle }.keys.toList()
+
     /** The tap to attach to the player that feeds the recording of [cameraId]. */
     fun tapFor(cameraId: String): VideoSampleTap = tap(cameraId)
 

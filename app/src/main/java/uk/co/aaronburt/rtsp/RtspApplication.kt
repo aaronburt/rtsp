@@ -11,7 +11,10 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import androidx.glance.appwidget.updateAll
 import uk.co.aaronburt.rtsp.cast.CastService
@@ -37,6 +40,8 @@ import uk.co.aaronburt.rtsp.recording.RecordingService
 import uk.co.aaronburt.rtsp.recording.SharedRecordingFolderPreference
 import uk.co.aaronburt.rtsp.recording.StreamRecorder
 import uk.co.aaronburt.rtsp.security.AppLock
+import uk.co.aaronburt.rtsp.shortcuts.CameraShortcutPublisher
+import uk.co.aaronburt.rtsp.shortcuts.shortcutCameras
 import uk.co.aaronburt.rtsp.security.SharedAppLockStore
 import uk.co.aaronburt.rtsp.snapshot.FileSnapshotStore
 import uk.co.aaronburt.rtsp.storage.createSavedCameraRepository
@@ -110,6 +115,7 @@ class RtspApplication : Application() {
             ),
         )
         retention.requestPrune()
+        startShortcutUpdates()
         Updater.start(this)
         startWidgetUpdates()
     }
@@ -130,6 +136,18 @@ class RtspApplication : Application() {
             AppLog.e("Crash", "Uncaught exception on ${thread.name}", error)
             AppLog.buffer.flush()
             previous?.uncaughtException(thread, error)
+        }
+    }
+
+    /** Keeps the launcher's long-press shortcuts in step with the favourite cameras. */
+    private fun startShortcutUpdates() {
+        val publisher = CameraShortcutPublisher(this)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            container.cameraRepository.loaded.first { it }
+            container.cameraRepository.cameras
+                .map { cameras -> shortcutCameras(cameras) to cameras.map { it.id }.toSet() }
+                .distinctUntilChanged()
+                .collect { (shortcuts, ids) -> publisher.publish(shortcuts, ids) }
         }
     }
 
