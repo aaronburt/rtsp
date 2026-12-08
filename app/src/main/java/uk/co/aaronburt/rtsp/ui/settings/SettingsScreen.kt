@@ -32,6 +32,7 @@ import uk.co.aaronburt.rtsp.data.Transport
 import uk.co.aaronburt.rtsp.data.CameraRepository
 import uk.co.aaronburt.rtsp.recording.RecordingFolderSettings
 import uk.co.aaronburt.rtsp.recording.RecordingRetention
+import uk.co.aaronburt.rtsp.alerts.OfflineAlerts
 import kotlin.math.roundToInt
 import uk.co.aaronburt.rtsp.update.UpdateSettingsSection
 import uk.co.aaronburt.rtsp.sharing.CameraBackupSection
@@ -49,6 +50,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     recordingFolders: RecordingFolderSettings? = null,
     recordingRetention: RecordingRetention? = null,
+    offlineAlerts: OfflineAlerts? = null,
 ) {
     val showClock by preferences.showClock.collectAsStateWithLifecycle()
     val allowRecording by preferences.allowRecording.collectAsStateWithLifecycle()
@@ -79,6 +81,7 @@ fun SettingsScreen(
                 onCheckedChange = preferences::setRefreshPreviews,
             )
         }
+        if (offlineAlerts != null) OfflineAlertsSection(alerts = offlineAlerts)
         SettingsSection(title = stringResource(R.string.settings_widget_title)) {
             SwitchRow(
                 title = stringResource(R.string.settings_widget_unmetered_title),

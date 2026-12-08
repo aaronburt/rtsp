@@ -3,6 +3,8 @@ package uk.co.aaronburt.rtsp.data
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import uk.co.aaronburt.rtsp.alerts.InMemoryOfflineAlertStore
+import uk.co.aaronburt.rtsp.alerts.OfflineAlerts
 import uk.co.aaronburt.rtsp.cast.CastController
 import uk.co.aaronburt.rtsp.cast.NoCasting
 import uk.co.aaronburt.rtsp.discovery.CameraDiscovery
@@ -56,6 +58,8 @@ class AppContainer(
     val ptzConnector: PtzConnector = NoPtz,
     /** Casts a camera to a TV on the local network. */
     val casting: CastController = NoCasting,
+    /** Notifies when a camera goes offline. */
+    val offlineAlerts: OfflineAlerts = OfflineAlerts(InMemoryOfflineAlertStore()),
 ) {
     val cameraRepository: CameraRepository = SnapshotPruningRepository(repository, snapshotStore)
 

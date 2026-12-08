@@ -194,6 +194,7 @@ fun RtspApp(
                     appLock = container.appLock,
                     recordingFolders = container.recordingFolders,
                     recordingRetention = container.recordingRetention,
+                    offlineAlerts = container.offlineAlerts,
                 )
             }
             composable(

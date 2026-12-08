@@ -17,6 +17,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import androidx.glance.appwidget.updateAll
+import uk.co.aaronburt.rtsp.alerts.AndroidOfflineNotifier
+import uk.co.aaronburt.rtsp.alerts.CameraHealthWorker
+import uk.co.aaronburt.rtsp.alerts.OfflineAlertMonitor
+import uk.co.aaronburt.rtsp.alerts.OfflineAlerts
+import uk.co.aaronburt.rtsp.alerts.SharedOfflineAlertStore
+import uk.co.aaronburt.rtsp.alerts.networkKey
 import uk.co.aaronburt.rtsp.cast.CastService
 import uk.co.aaronburt.rtsp.cast.ChromecastDiscovery
 import uk.co.aaronburt.rtsp.cast.ServiceCastController
@@ -60,6 +66,12 @@ class RtspApplication : Application() {
     /** Turns the samples of streams that [RecordingService] holds open into files. */
     lateinit var streamRecorder: StreamRecorder
         private set
+
+    /** Notices cameras going offline, whatever checked them. */
+    lateinit var offlineAlertMonitor: OfflineAlertMonitor
+        private set
+
+    val offlineAlerts: OfflineAlerts get() = container.offlineAlerts
 
     override fun onCreate() {
         super.onCreate()
@@ -113,8 +125,15 @@ class RtspApplication : Application() {
                 startService = { CastService.start(this) },
                 stopService = { CastService.stop(this) },
             ),
+            offlineAlerts = OfflineAlerts(
+                store = SharedOfflineAlertStore(getSharedPreferences(SharedOfflineAlertStore.PREFS, MODE_PRIVATE)),
+                onEnabledChanged = { enabled ->
+                    if (enabled) CameraHealthWorker.schedule(this) else CameraHealthWorker.cancel(this)
+                },
+            ),
         )
         retention.requestPrune()
+        startOfflineAlerts()
         startShortcutUpdates()
         Updater.start(this)
         startWidgetUpdates()
@@ -137,6 +156,22 @@ class RtspApplication : Application() {
             AppLog.buffer.flush()
             previous?.uncaughtException(thread, error)
         }
+    }
+
+    private fun startOfflineAlerts() {
+        val network = AndroidLocalNetwork(this)
+        offlineAlertMonitor = OfflineAlertMonitor(
+            alerts = container.offlineAlerts,
+            notifier = AndroidOfflineNotifier(this),
+            network = { networkKey(network.localAddress()) },
+        )
+        offlineAlertMonitor.start(
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            container.cameraRepository.cameras,
+            container.cameraRepository.loaded,
+        )
+        // Recreates the periodic check if it was lost, for example after the app's data was cleared.
+        if (container.offlineAlerts.enabled.value) CameraHealthWorker.schedule(this)
     }
 
     /** Keeps the launcher's long-press shortcuts in step with the favourite cameras. */

@@ -227,6 +227,13 @@
     <string name="widget_empty_title">No cameras yet</string>
     <string name="widget_add_camera">Add a camera</string>
     <string name="widget_refresh">Refresh</string>
+    <string name="settings_alerts_title">Alerts</string>
+    <string name="settings_offline_alerts_title">Alert when a camera goes offline</string>
+    <string name="settings_offline_alerts_subtitle">Checks your cameras about every 15 minutes while the phone is on Wi-Fi, and notifies you once when one stops responding. A camera on your home network only alerts while you are on that network.</string>
+    <string name="offline_alert_channel_name">Camera offline</string>
+    <string name="offline_alert_channel_description">Tells you when a camera stops responding.</string>
+    <string name="offline_alert_title">%1$s is offline</string>
+    <string name="offline_alert_body">It stopped responding at %1$s. Tap to try it.</string>
     <string name="settings_widget_title">Home screen widget</string>
     <string name="settings_widget_unmetered_title">Refresh on Wi-Fi only</string>
     <string name="settings_widget_unmetered_subtitle">The widget opens each camera every 30 minutes to update its snapshot. Keep this on to avoid using mobile data. The refresh button always works.</string>
