@@ -1,6 +1,7 @@
 package uk.co.aaronburt.rtsp.cast
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -52,5 +53,24 @@ class DlnaTest {
         assertTrue(didl.contains("Front &lt;door&gt;"))
         assertTrue(didl.contains("http://p/a?x=1&amp;y=2"))
         assertTrue(didl.contains("http-get:*:video/mp2t:DLNA.ORG_OP=00"))
+    }
+
+    @Test
+    fun readsTheTransportStateFromGetTransportInfo() {
+        val reply = """<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>
+            <u:GetTransportInfoResponse xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">
+            <CurrentTransportState>TRANSITIONING</CurrentTransportState>
+            <CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed>
+            </u:GetTransportInfoResponse></s:Body></s:Envelope>"""
+        assertEquals("TRANSITIONING", Dlna.parseTransportState(reply))
+        assertNull(Dlna.parseTransportState("<s:Envelope/>"))
+    }
+
+    @Test
+    fun loadingAndPlayingCountAsStarted() {
+        assertTrue(Dlna.isStartingOrPlaying("PLAYING"))
+        assertTrue(Dlna.isStartingOrPlaying("TRANSITIONING"))
+        assertFalse(Dlna.isStartingOrPlaying("STOPPED"))
+        assertFalse(Dlna.isStartingOrPlaying("NO_MEDIA_PRESENT"))
     }
 }

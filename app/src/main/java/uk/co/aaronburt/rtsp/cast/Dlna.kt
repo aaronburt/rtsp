@@ -30,6 +30,16 @@ private const val MEDIA_RENDERER = "urn:schemas-upnp-org:device:MediaRenderer:1"
 private const val AV_TRANSPORT = "urn:schemas-upnp-org:service:AVTransport:1"
 private const val HTTP_TIMEOUT_MS = 5_000
 
+/**
+ * LG webOS answers SetAVTransportURI and Play only once its player has opened the stream and buffered,
+ * which takes several seconds (longer for a re-encoded multiview grid), so those two get far more time.
+ */
+private const val LOAD_TIMEOUT_MS = 30_000
+
+/** After a Play reply times out, how long to watch the TV's transport state before giving up. */
+private const val PLAY_CONFIRM_ATTEMPTS = 10
+private const val PLAY_CONFIRM_INTERVAL_MS = 1_000L
+
 object Dlna {
     fun searchMessage(): String = "M-SEARCH * HTTP/1.1\r\n" +
         "HOST: $SSDP_ADDRESS:$SSDP_PORT\r\n" +
@@ -75,6 +85,14 @@ object Dlna {
             "<upnp:class>object.item.videoItem</upnp:class>" +
             "<res protocolInfo=\"http-get:*:$TS_MIME_TYPE:$DLNA_TS_FEATURES\">${escape(url)}</res>" +
             "</item></DIDL-Lite>"
+
+    /** The CurrentTransportState from a GetTransportInfo reply, such as PLAYING, or null if there is none. */
+    fun parseTransportState(xml: String): String? =
+        Regex("<(?:[A-Za-z0-9_]+:)?CurrentTransportState>\\s*([^<\\s]+)\\s*</").find(xml)?.groupValues?.get(1)
+
+    /** Whether a transport state means the TV is playing or on its way to it. */
+    fun isStartingOrPlaying(state: String): Boolean =
+        state == "PLAYING" || state == "TRANSITIONING" || state == "PAUSED_PLAYBACK"
 
     fun soapEnvelope(action: String, arguments: String): String =
         "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
@@ -147,8 +165,35 @@ class DlnaSession(private val device: CastDevice.Dlna) : CastTargetSession {
         // Some renderers refuse a new URI while something else is playing.
         runCatching { action("Stop", "") }
         val metadata = Dlna.escape(Dlna.didl(stream.liveTs, title))
-        action("SetAVTransportURI", "<CurrentURI>${Dlna.escape(stream.liveTs)}</CurrentURI><CurrentURIMetaData>$metadata</CurrentURIMetaData>")
-        action("Play", "<Speed>1</Speed>")
+        action(
+            "SetAVTransportURI",
+            "<CurrentURI>${Dlna.escape(stream.liveTs)}</CurrentURI><CurrentURIMetaData>$metadata</CurrentURIMetaData>",
+            LOAD_TIMEOUT_MS,
+        )
+        try {
+            action("Play", "<Speed>1</Speed>", LOAD_TIMEOUT_MS)
+        } catch (e: SocketTimeoutException) {
+            // The TV took the command but has not answered yet. Ask it what it is doing rather than giving up.
+            AppLog.w("Dlna", "Play got no reply from '${device.name}' within ${LOAD_TIMEOUT_MS / 1000}s; checking its state", e)
+            confirmPlaying()
+        }
+    }
+
+    /** Waits for the TV to report that it is playing. Throws if it settles on anything else. */
+    private suspend fun confirmPlaying() {
+        var last: String? = null
+        repeat(PLAY_CONFIRM_ATTEMPTS) {
+            val state = runCatching { Dlna.parseTransportState(action("GetTransportInfo", "")) }
+                .onFailure { AppLog.w("Dlna", "GetTransportInfo failed", it) }
+                .getOrNull()
+            AppLog.i("Dlna", "'${device.name}' transport state: ${state ?: "unknown"}")
+            if (state != null && Dlna.isStartingOrPlaying(state)) return
+            if (state != null) last = state
+            delay(PLAY_CONFIRM_INTERVAL_MS)
+        }
+        // A TV that will not say what it is doing may still be playing, and the stream ends by itself if it stops reading.
+        val settled = last ?: return
+        throw IOException("The TV did not start playing (it reports $settled)")
     }
 
     override suspend fun stop() {
@@ -156,12 +201,13 @@ class DlnaSession(private val device: CastDevice.Dlna) : CastTargetSession {
         AppLog.i("Dlna", "Stopped '${device.name}'")
     }
 
-    private fun action(name: String, arguments: String) {
+    /** Sends one AVTransport action and returns the reply body. */
+    private fun action(name: String, arguments: String, readTimeoutMs: Int = HTTP_TIMEOUT_MS): String {
         val body = Dlna.soapEnvelope(name, arguments).toByteArray(Charsets.UTF_8)
         val connection = URL(device.avTransportUrl).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = HTTP_TIMEOUT_MS
-            connection.readTimeout = HTTP_TIMEOUT_MS
+            connection.readTimeout = readTimeoutMs
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"")
@@ -175,7 +221,9 @@ class DlnaSession(private val device: CastDevice.Dlna) : CastTargetSession {
                 AppLog.w("Dlna", "$name -> HTTP $code, UPnP error '${upnpError.orEmpty()}', body: ${detail.take(500)}")
                 throw IOException("The TV refused $name (${upnpError ?: "HTTP $code"})")
             }
+            val reply = connection.inputStream.bufferedReader().use { it.readText() }
             AppLog.d("Dlna", "$name -> HTTP $code")
+            return reply
         } finally {
             connection.disconnect()
         }
