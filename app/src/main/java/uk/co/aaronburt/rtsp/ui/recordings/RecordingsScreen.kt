@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uk.co.aaronburt.rtsp.R
 import uk.co.aaronburt.rtsp.recording.Recording
 import uk.co.aaronburt.rtsp.recording.RecordingFolder
+import uk.co.aaronburt.rtsp.recording.recordingShareIntent
 
 @Composable
 fun RecordingsScreen(viewModel: RecordingsViewModel, modifier: Modifier = Modifier) {
@@ -45,6 +46,7 @@ fun RecordingsScreen(viewModel: RecordingsViewModel, modifier: Modifier = Modifi
     val folder by viewModel.folder.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<Recording?>(null) }
+    val shareLabel = stringResource(R.string.action_share)
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.refresh() }
 
@@ -85,6 +87,14 @@ fun RecordingsScreen(viewModel: RecordingsViewModel, modifier: Modifier = Modifi
                                 Toast.makeText(context, R.string.recording_no_player, Toast.LENGTH_SHORT).show()
                             }
                         },
+                        onShare = {
+                            val uri = viewModel.uriFor(recording) ?: return@RecordingRow
+                            try {
+                                context.startActivity(Intent.createChooser(recordingShareIntent(uri, recording.title), shareLabel))
+                            } catch (_: RuntimeException) {
+                                Toast.makeText(context, R.string.recording_share_failed, Toast.LENGTH_SHORT).show()
+                            }
+                        },
                         onDelete = { pendingDelete = recording },
                     )
                 }
@@ -111,7 +121,7 @@ fun RecordingsScreen(viewModel: RecordingsViewModel, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun RecordingRow(recording: Recording, onPlay: () -> Unit, onDelete: () -> Unit) {
+private fun RecordingRow(recording: Recording, onPlay: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
     Surface(
         onClick = onPlay,
@@ -137,6 +147,13 @@ private fun RecordingRow(recording: Recording, onPlay: () -> Unit, onDelete: () 
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onShare) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_share),
+                    contentDescription = stringResource(R.string.recording_share),
+                    modifier = Modifier.size(22.dp),
                 )
             }
             IconButton(onClick = onDelete) {
