@@ -40,8 +40,11 @@ class InMemoryUiPreferences(
     subStreamOnMobileData: Boolean = true,
     resumeLastView: Boolean = false,
     stampSnapshots: Boolean = true,
-    override var lastView: String? = null,
+    lastView: String? = null,
 ) : UiPreferences {
+    private var storedLastView = lastView
+    override val lastView: String? get() = storedLastView
+
     private val mutableThemeMode = MutableStateFlow(themeMode)
     private val mutableSubStream = MutableStateFlow(subStreamOnMobileData)
     private val mutableResume = MutableStateFlow(resumeLastView)
@@ -69,7 +72,7 @@ class InMemoryUiPreferences(
     }
 
     override fun setLastView(route: String?) {
-        lastView = route
+        storedLastView = route
     }
 }
 
