@@ -6,7 +6,10 @@ import android.os.Bundle
 import android.content.res.Configuration
 import android.view.WindowManager
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +34,7 @@ import uk.co.aaronburt.rtsp.ui.playback.Media3PlaybackVideo
 import uk.co.aaronburt.rtsp.ui.live.ActivityPictureInPicture
 import uk.co.aaronburt.rtsp.ui.live.LocalPictureInPicture
 import uk.co.aaronburt.rtsp.ui.theme.RtspTheme
+import uk.co.aaronburt.rtsp.ui.settings.ThemeMode
 import uk.co.aaronburt.rtsp.widget.WidgetPreferences
 
 // A FragmentActivity because the system biometric prompt is hosted in a fragment.
@@ -60,7 +64,19 @@ class MainActivity : FragmentActivity() {
             }
         }
         setContent {
-            RtspTheme {
+            val themeMode by container.uiPreferences.themeMode.collectAsStateWithLifecycle()
+            val darkTheme = when (themeMode) {
+                ThemeMode.System -> isSystemInDarkTheme()
+                ThemeMode.Light -> false
+                ThemeMode.Dark -> true
+            }
+            DisposableEffect(darkTheme) {
+                // Status and navigation bar icons follow the app's theme rather than the system's.
+                val style = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { darkTheme }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose {}
+            }
+            RtspTheme(darkTheme = darkTheme) {
                 val locked by appLock.locked.collectAsStateWithLifecycle()
                 // Keeps the app's screens and back stack while the lock screen replaces them.
                 val screens = rememberSaveableStateHolder()

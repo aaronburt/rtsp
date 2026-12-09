@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uk.co.aaronburt.rtsp.R
+import uk.co.aaronburt.rtsp.ui.theme.DarkVideoArea
 import uk.co.aaronburt.rtsp.cast.CastState
 import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.data.displayUrl
@@ -79,7 +81,6 @@ import uk.co.aaronburt.rtsp.ui.components.SegmentedToggle
 import uk.co.aaronburt.rtsp.ui.components.StatusDot
 import uk.co.aaronburt.rtsp.ui.components.formatElapsed
 import uk.co.aaronburt.rtsp.ui.components.rememberClock
-import uk.co.aaronburt.rtsp.ui.theme.Amber
 import uk.co.aaronburt.rtsp.ui.theme.Danger
 import uk.co.aaronburt.rtsp.ui.theme.MonoSmall
 import uk.co.aaronburt.rtsp.ui.theme.OnDangerContainer
@@ -98,6 +99,10 @@ fun LiveScreen(
     pinchToZoom: Boolean,
     modifier: Modifier = Modifier,
     onPlayback: ((String) -> Unit)? = null,
+    /** Opens another camera in place of this one, after a sideways swipe on the video. */
+    onSwitchCamera: ((String) -> Unit)? = null,
+    /** Draws the camera name and time on saved snapshots. */
+    stampSnapshots: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val camera = state.camera
@@ -127,7 +132,11 @@ fun LiveScreen(
     val playerInfo = remember(camera.id) { mutableStateOf(PlayerInfo()) }
     val playerDetails = remember(camera.id) { mutableStateOf(StreamDetails()) }
     val status = playerInfo.value.status
-    val snapshot = rememberSnapshotAction(camera.id, playerInfo.value.snapshotSource)
+    val snapshot = rememberSnapshotAction(
+        camera.id,
+        playerInfo.value.snapshotSource,
+        stampName = camera.name.takeIf { stampSnapshots },
+    )
     val scope = rememberCoroutineScope()
     var videoBounds by remember(camera.id) { mutableStateOf<Rect?>(null) }
     val trackBounds = Modifier.onGloballyPositioned {
@@ -142,9 +151,21 @@ fun LiveScreen(
         }
         Unit
     }
+    // The zoom state lives inside ZoomableVideo; the swipe handler only needs to peek at it when a swipe ends.
+    val zoomRef = remember(camera.id) { arrayOfNulls<VideoZoomState>(1) }
+    val swipe = Modifier.swipeToSwitch(
+        enabled = onSwitchCamera != null && !pipState.videoOnly && state.nextCameraId != null,
+        isZoomed = { (zoomRef[0]?.transform?.scale ?: 1f) > 1f },
+        onSwipe = { direction ->
+            val target = if (direction == SwipeDirection.Next) state.nextCameraId else state.previousCameraId
+            if (target != null && target != camera.id) onSwitchCamera?.invoke(target)
+        },
+    )
     val player = remember(camera.id) {
         movableContentOf { current: Camera, quality: StreamQuality, muted: Boolean, zoomEnabled: Boolean ->
             ZoomableVideo(enabled = zoomEnabled, controlsVisible = !videoOnly) {
+                val zoom = LocalVideoZoom.current
+                SideEffect { zoomRef[0] = zoom }
                 playerSlot(current, quality, muted, Modifier.fillMaxSize()) {
                     if (it.status != playerInfo.value.status) viewModel.reportConnection(it.status)
                     playerInfo.value = it.copy(details = StreamDetails())
@@ -155,24 +176,26 @@ fun LiveScreen(
     }
 
     if (fullscreen) {
-        Box(modifier = modifier.fillMaxSize().background(Color.Black).then(trackBounds)) {
-            player(camera, state.quality, state.muted, pinchToZoom)
-            if (!pipState.videoOnly) {
-                VideoOverlays(
-                    clock = clock,
-                    showClock = showClock,
-                    status = status,
-                    fullscreen = true,
-                    onFullscreen = { fullscreenOverride = false },
-                    onBack = onBack,
-                    onSnapshot = snapshot.capture,
-                    snapshotEnabled = snapshot.enabled,
-                    onPictureInPicture = enterPip,
-                    showPictureInPicture = pictureInPicture.supported,
-                    pictureInPictureEnabled = pipEnabled,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                SnackbarHost(snapshot.messages, Modifier.align(Alignment.BottomCenter).padding(bottom = 60.dp))
+        DarkVideoArea {
+            Box(modifier = modifier.fillMaxSize().background(Color.Black).then(trackBounds).then(swipe)) {
+                player(camera, state.quality, state.muted, pinchToZoom)
+                if (!pipState.videoOnly) {
+                    VideoOverlays(
+                        clock = clock,
+                        showClock = showClock,
+                        status = status,
+                        fullscreen = true,
+                        onFullscreen = { fullscreenOverride = false },
+                        onBack = onBack,
+                        onSnapshot = snapshot.capture,
+                        snapshotEnabled = snapshot.enabled,
+                        onPictureInPicture = enterPip,
+                        showPictureInPicture = pictureInPicture.supported,
+                        pictureInPictureEnabled = pipEnabled,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    SnackbarHost(snapshot.messages, Modifier.align(Alignment.BottomCenter).padding(bottom = 60.dp))
+                }
             }
         }
         return
@@ -202,17 +225,19 @@ fun LiveScreen(
                 castingHere = castingHere,
                 onCast = { if (castingHere) viewModel.casting.stop() else castPicker = true },
             )
-            Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black).then(trackBounds)) {
-                player(camera, state.quality, state.muted, pinchToZoom)
-                VideoOverlays(
-                    clock = clock,
-                    showClock = showClock,
-                    status = status,
-                    fullscreen = false,
-                    onFullscreen = { fullscreenOverride = true },
-                    onBack = onBack,
-                    modifier = Modifier.fillMaxSize(),
-                )
+            DarkVideoArea {
+                Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black).then(trackBounds).then(swipe)) {
+                    player(camera, state.quality, state.muted, pinchToZoom)
+                    VideoOverlays(
+                        clock = clock,
+                        showClock = showClock,
+                        status = status,
+                        fullscreen = false,
+                        onFullscreen = { fullscreenOverride = true },
+                        onBack = onBack,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
             StatsRow(state = state, status = status, readDetails = { playerDetails.value }, onToggleDetails = viewModel::toggleDetails)
             Column(
@@ -336,7 +361,7 @@ private fun LiveHeader(
                 contentDescription = stringResource(
                     if (camera.favourite) R.string.unfavourite else R.string.favourite,
                 ),
-                tint = if (camera.favourite) Amber else MaterialTheme.colorScheme.onSurface,
+                tint = if (camera.favourite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
         }
         CastHeaderButton(castingHere = castingHere, onClick = onCast)

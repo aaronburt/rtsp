@@ -31,6 +31,8 @@ import uk.co.aaronburt.rtsp.snapshot.SnapshotStore
 import uk.co.aaronburt.rtsp.snapshot.StoreSnapshotRecorder
 import uk.co.aaronburt.rtsp.ui.settings.DisplayPreferences
 import uk.co.aaronburt.rtsp.ui.settings.InMemoryDisplayPreferences
+import uk.co.aaronburt.rtsp.ui.settings.InMemoryUiPreferences
+import uk.co.aaronburt.rtsp.ui.settings.UiPreferences
 import uk.co.aaronburt.rtsp.player.CameraConnectionTester
 import uk.co.aaronburt.rtsp.player.NoConnectionTester
 import uk.co.aaronburt.rtsp.ui.settings.StreamDefaultsPreferences
@@ -60,8 +62,16 @@ class AppContainer(
     val casting: CastController = NoCasting,
     /** Notifies when a camera goes offline. */
     val offlineAlerts: OfflineAlerts = OfflineAlerts(InMemoryOfflineAlertStore()),
+    /** Theme, start-up screen and other look-and-feel settings. */
+    val uiPreferences: UiPreferences = InMemoryUiPreferences(),
+    val mobileData: MobileDataCheck = NeverOnMobileData,
+    /** Where held-back deletes finish; it outlives any screen. */
+    deleteScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
 ) {
-    val cameraRepository: CameraRepository = SnapshotPruningRepository(repository, snapshotStore)
+    /** Deletes wait a few seconds for an undo before they reach storage and the snapshot store. */
+    val undoableDeletes = UndoableDeleteRepository(SnapshotPruningRepository(repository, snapshotStore), deleteScope)
+
+    val cameraRepository: CameraRepository = undoableDeletes
 
     val snapshotRecorder: SnapshotRecorder = StoreSnapshotRecorder(
         snapshotStore,

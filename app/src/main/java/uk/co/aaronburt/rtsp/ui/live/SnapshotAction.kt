@@ -24,17 +24,25 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import uk.co.aaronburt.rtsp.R
 import uk.co.aaronburt.rtsp.snapshot.SnapshotExporter
+import uk.co.aaronburt.rtsp.snapshot.snapshotStampText
+import uk.co.aaronburt.rtsp.snapshot.stampSnapshot
 import uk.co.aaronburt.rtsp.snapshot.SnapshotSource
 
 data class SnapshotAction(val enabled: Boolean, val capture: () -> Unit, val messages: SnackbarHostState)
 
 @Composable
-fun rememberSnapshotAction(cameraId: String, source: SnapshotSource?): SnapshotAction {
+fun rememberSnapshotAction(
+    cameraId: String,
+    source: SnapshotSource?,
+    /** The camera name to stamp with the time on saved snapshots, or null for no stamp. */
+    stampName: String? = null,
+): SnapshotAction {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val exporter = remember(context) { SnapshotExporter(context) }
     val messages = remember(cameraId) { SnackbarHostState() }
     val currentSource by rememberUpdatedState(source)
+    val currentStampName by rememberUpdatedState(stampName)
     var pendingPath by rememberSaveable(cameraId) { mutableStateOf<String?>(null) }
     var busy by remember(cameraId) { mutableStateOf(false) }
     val savedMessage = stringResource(R.string.snapshot_saved)
@@ -85,7 +93,9 @@ fun rememberSnapshotAction(cameraId: String, source: SnapshotSource?): SnapshotA
                     var file: File? = null
                     var awaitingDestination = false
                     try {
-                        val bitmap = available.capture() ?: throw IOException("No live frame")
+                        val captured = available.capture() ?: throw IOException("No live frame")
+                        val takenAt = System.currentTimeMillis()
+                        val bitmap = currentStampName?.let { stampSnapshot(captured, snapshotStampText(it, takenAt)) } ?: captured
                         file = try { exporter.prepare(bitmap) } finally { bitmap.recycle() }
                         if (Build.VERSION.SDK_INT >= 29) {
                             saved(exporter.saveToPhotos(file))

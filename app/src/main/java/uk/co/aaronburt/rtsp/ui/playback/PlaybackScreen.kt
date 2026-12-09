@@ -59,6 +59,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import uk.co.aaronburt.rtsp.R
+import uk.co.aaronburt.rtsp.ui.theme.DarkVideoArea
 import uk.co.aaronburt.rtsp.playback.DownloadStatus
 import uk.co.aaronburt.rtsp.playback.RecordingSpan
 import uk.co.aaronburt.rtsp.ui.components.formatElapsed
@@ -127,31 +128,33 @@ fun PlaybackScreen(
             }
         }
 
-        Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
-            video(state.source, state.sourceGeneration, state.paused, events, viewModel.sampleTap, Modifier.matchParentSize())
-            state.position?.let { position ->
-                Text(
-                    text = position.format(TIME),
-                    style = MonoSmall,
-                    color = Color.White,
-                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                        .background(Scrim, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-            val overlay = when {
-                state.playerError != null -> state.playerError
-                state.ended -> stringResource(R.string.playback_ended)
-                state.source == null && !state.loading && state.error == null -> stringResource(R.string.playback_pick_time)
-                else -> null
-            }
-            if (overlay != null) {
-                Text(
-                    text = overlay,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (state.playerError != null) Danger else Color.White,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                )
+        DarkVideoArea {
+            Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
+                video(state.source, state.sourceGeneration, state.paused, events, viewModel.sampleTap, Modifier.matchParentSize())
+                state.position?.let { position ->
+                    Text(
+                        text = position.format(TIME),
+                        style = MonoSmall,
+                        color = Color.White,
+                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                            .background(Scrim, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                val overlay = when {
+                    state.playerError != null -> state.playerError
+                    state.ended -> stringResource(R.string.playback_ended)
+                    state.source == null && !state.loading && state.error == null -> stringResource(R.string.playback_pick_time)
+                    else -> null
+                }
+                if (overlay != null) {
+                    Text(
+                        text = overlay,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (state.playerError != null) Danger else Color.White,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                    )
+                }
             }
         }
 

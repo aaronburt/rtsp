@@ -16,6 +16,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -50,6 +54,7 @@ import uk.co.aaronburt.rtsp.ui.playback.PlaybackViewModel
 import uk.co.aaronburt.rtsp.ui.recordings.RecordingsScreen
 import uk.co.aaronburt.rtsp.ui.recordings.RecordingsViewModel
 import uk.co.aaronburt.rtsp.ui.settings.SettingsScreen
+import uk.co.aaronburt.rtsp.ui.theme.DarkVideoArea
 import uk.co.aaronburt.rtsp.update.UpdatePrompt
 
 object Routes {
@@ -80,6 +85,22 @@ private val topLevel = listOf(
 
 private val barRoutes = setOf(Routes.Cameras, Routes.Recordings, Routes.Settings)
 
+/** What to remember as the screen to reopen; [route] is null for the camera list. */
+internal data class LastView(val route: String?)
+
+/**
+ * The screen to reopen next time for a destination, or null to leave the remembered one alone, as for
+ * the camera form or playback, which are reached from a camera and should reopen that camera.
+ */
+internal fun lastViewOf(route: String?, id: String?): LastView? = when (route) {
+    Routes.Live -> id?.let { LastView(Routes.live(it)) }
+    Routes.Multiview -> LastView(Routes.Multiview)
+    Routes.Cameras, Routes.Recordings, Routes.Settings -> LastView(null)
+    else -> null
+}
+
+internal fun cameraIdOf(route: String): String? = route.removePrefix("live/").takeIf { route.startsWith("live/") && it.isNotEmpty() }
+
 @Composable
 fun RtspApp(
     container: AppContainer,
@@ -90,6 +111,35 @@ fun RtspApp(
     onOpenCameraHandled: (OpenCameraRequest) -> Unit = {},
 ) {
     val navController = rememberNavController()
+    val uiPreferences = container.uiPreferences
+    // Read before the effect below starts recording the list as the current screen.
+    val resumeTarget = remember { uiPreferences.lastView.takeIf { uiPreferences.resumeLastView.value } }
+    var resumeHandled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (resumeHandled) return@LaunchedEffect
+        resumeHandled = true
+        val target = resumeTarget ?: return@LaunchedEffect
+        // A widget, shortcut or tile asked for a camera, so that wins.
+        if (openCamera != null) return@LaunchedEffect
+        navController.currentBackStackEntryFlow.first()
+        val cameraId = cameraIdOf(target)
+        if (cameraId != null) {
+            container.cameraRepository.loaded.first { it }
+            if (container.cameraRepository.get(cameraId) == null) return@LaunchedEffect
+        } else if (target != Routes.Multiview) {
+            return@LaunchedEffect
+        }
+        navController.navigate(target) {
+            popUpTo(Routes.Cameras)
+            launchSingleTop = true
+        }
+    }
+    LaunchedEffect(navController) {
+        navController.currentBackStackEntryFlow.collect { entry ->
+            lastViewOf(entry.destination.route, entry.arguments?.getString("id"))
+                ?.let { uiPreferences.setLastView(it.route) }
+        }
+    }
     LaunchedEffect(openCamera) {
         val request = openCamera ?: return@LaunchedEffect
         // On a cold start (a widget tap with the app closed) this runs before the NavHost inside the
@@ -112,6 +162,9 @@ fun RtspApp(
     val multiviewCameraIds by container.displayPreferences.multiviewCameraIds.collectAsStateWithLifecycle()
     val refreshPreviews by container.displayPreferences.refreshPreviews.collectAsStateWithLifecycle()
     val pipState by LocalPictureInPicture.current.state.collectAsStateWithLifecycle()
+    val stampSnapshots by uiPreferences.stampSnapshots.collectAsStateWithLifecycle()
+    val subStreamOnMobileData by uiPreferences.subStreamOnMobileData.collectAsStateWithLifecycle()
+    val recentlyDeleted by container.undoableDeletes.lastDeleted.collectAsStateWithLifecycle()
 
     UpdatePrompt()
 
@@ -168,20 +221,28 @@ fun RtspApp(
                     onOpenCamera = { navController.navigate(Routes.live(it)) },
                     onAddCamera = { navController.navigate(Routes.Add) },
                     onEditCamera = { navController.navigate(Routes.edit(it)) },
+                    recentlyDeleted = recentlyDeleted,
+                    onUndoDelete = container.undoableDeletes::undo,
+                    onFinishDelete = container.undoableDeletes::commit,
                 )
             }
             composable(Routes.Multiview) {
-                MultiviewScreen(
-                    viewModel = viewModel(factory = CamerasViewModel.factory(container)),
-                    playerSlot = playerSlot,
-                    onOpenCamera = { navController.navigate(Routes.live(it)) },
-                    onExit = { navController.popBackStack() },
-                    showClock = showClock,
-                    useMainStream = multiviewMainStream,
-                    casting = container.casting,
-                    chosenCameraIds = multiviewCameraIds,
-                    onChooseCameras = container.displayPreferences::setMultiviewCameraIds,
-                )
+                // Read when the grid opens; switching network mid-view keeps the streams already playing.
+                val onMobileData = remember { container.mobileData.onMobileData() }
+                // The grid is all video, so it stays dark in the light theme too.
+                DarkVideoArea {
+                    MultiviewScreen(
+                        viewModel = viewModel(factory = CamerasViewModel.factory(container)),
+                        playerSlot = playerSlot,
+                        onOpenCamera = { navController.navigate(Routes.live(it)) },
+                        onExit = { navController.popBackStack() },
+                        showClock = showClock,
+                        useMainStream = multiviewMainStream && !(subStreamOnMobileData && onMobileData),
+                        casting = container.casting,
+                        chosenCameraIds = multiviewCameraIds,
+                        onChooseCameras = container.displayPreferences::setMultiviewCameraIds,
+                    )
+                }
             }
             composable(Routes.Recordings) {
                 RecordingsScreen(viewModel = viewModel(factory = RecordingsViewModel.factory(container)))
@@ -189,6 +250,7 @@ fun RtspApp(
             composable(Routes.Settings) {
                 SettingsScreen(
                     preferences = container.displayPreferences,
+                    uiPreferences = container.uiPreferences,
                     streamDefaults = container.streamDefaults,
                     cameraRepository = container.cameraRepository,
                     appLock = container.appLock,
@@ -210,6 +272,13 @@ fun RtspApp(
                     showClock = showClock,
                     allowRecording = allowRecording,
                     pinchToZoom = pinchToZoom,
+                    stampSnapshots = stampSnapshots,
+                    onSwitchCamera = { id ->
+                        navController.navigate(Routes.live(id)) {
+                            popUpTo(Routes.Live) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
             composable(

@@ -61,7 +61,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import uk.co.aaronburt.rtsp.R
+import uk.co.aaronburt.rtsp.ui.theme.DarkVideoArea
 import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.data.CameraConnectionStatus
 import uk.co.aaronburt.rtsp.player.StreamStatus
@@ -70,7 +75,6 @@ import uk.co.aaronburt.rtsp.ui.live.cameraTint
 import uk.co.aaronburt.rtsp.ui.components.LastSeenChip
 import uk.co.aaronburt.rtsp.ui.components.SnapshotImage
 import uk.co.aaronburt.rtsp.ui.components.rememberSnapshot
-import uk.co.aaronburt.rtsp.ui.theme.Amber
 import uk.co.aaronburt.rtsp.ui.theme.AmberBorder
 import uk.co.aaronburt.rtsp.ui.theme.Danger
 import uk.co.aaronburt.rtsp.ui.theme.DangerContainer
@@ -89,8 +93,25 @@ fun CamerasScreen(
     onEditCamera: (String) -> Unit,
     modifier: Modifier = Modifier,
     refreshPreviews: Boolean = false,
+    /** A camera that was just deleted and can still be brought back. */
+    recentlyDeleted: Camera? = null,
+    onUndoDelete: (String) -> Unit = {},
+    onFinishDelete: (String) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbars = remember { SnackbarHostState() }
+    val deletedMessage = recentlyDeleted?.let { stringResource(R.string.camera_deleted, it.name) }
+    val undoLabel = stringResource(R.string.undo)
+    LaunchedEffect(recentlyDeleted?.id) {
+        val deleted = recentlyDeleted ?: return@LaunchedEffect
+        val result = snackbars.showSnackbar(
+            message = deletedMessage.orEmpty(),
+            actionLabel = undoLabel,
+            withDismissAction = true,
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) onUndoDelete(deleted.id) else onFinishDelete(deleted.id)
+    }
     val gridState = rememberLazyGridState()
     val visibleIds by remember { derivedStateOf { gridState.layoutInfo.visibleItemsInfo.map { it.key }.toSet() } }
     val previewScheduler = remember { PreviewRefreshScheduler() }
@@ -110,90 +131,93 @@ fun CamerasScreen(
             }
         }
     }
-    Column(modifier = modifier.fillMaxSize()) {
-        CamerasHeader(
-            state = state,
-            onToggleSearch = viewModel::toggleSearch,
-            onToggleEditing = viewModel::toggleEditing,
-            onAdd = onAddCamera,
-            onQueryChange = viewModel::setQuery,
-            onFilterChange = viewModel::setFilter,
-        )
-        LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Adaptive(148.dp),
-            modifier = Modifier.weight(1f).reorderable(reorder, enabled = state.editing),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(shown, key = { it.id }) { camera ->
-                val dragging = reorder.draggingKey == camera.id
-                val index = shown.indexOf(camera)
-                CameraTile(
-                    modifier = Modifier
-                        .animateItem(
-                            placementSpec = if (dragging) {
-                                null
-                            } else {
-                                spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold)
-                            },
-                        )
-                        .zIndex(if (dragging) 1f else 0f)
-                        .graphicsLayer {
-                            val offset = reorder.offsetOf(camera.id)
-                            translationX = offset.x.toFloat()
-                            translationY = offset.y.toFloat()
-                            val scale = if (dragging) 1.04f else 1f
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .then(if (dragging) Modifier.shadow(8.dp, RoundedCornerShape(14.dp)) else Modifier)
-                        .then(
-                            if (state.editing) {
-                                Modifier.semantics {
-                                    customActions = buildList {
-                                        if (index > 0) {
-                                            add(CustomAccessibilityAction(moveEarlier) {
-                                                viewModel.reorder(shown.map { it.id }.moved(index, index - 1)); true
-                                            })
-                                        }
-                                        if (index < shown.lastIndex) {
-                                            add(CustomAccessibilityAction(moveLater) {
-                                                viewModel.reorder(shown.map { it.id }.moved(index, index + 1)); true
-                                            })
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            CamerasHeader(
+                state = state,
+                onToggleSearch = viewModel::toggleSearch,
+                onToggleEditing = viewModel::toggleEditing,
+                onAdd = onAddCamera,
+                onQueryChange = viewModel::setQuery,
+                onFilterChange = viewModel::setFilter,
+            )
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Adaptive(148.dp),
+                modifier = Modifier.weight(1f).reorderable(reorder, enabled = state.editing),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(shown, key = { it.id }) { camera ->
+                    val dragging = reorder.draggingKey == camera.id
+                    val index = shown.indexOf(camera)
+                    CameraTile(
+                        modifier = Modifier
+                            .animateItem(
+                                placementSpec = if (dragging) {
+                                    null
+                                } else {
+                                    spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold)
+                                },
+                            )
+                            .zIndex(if (dragging) 1f else 0f)
+                            .graphicsLayer {
+                                val offset = reorder.offsetOf(camera.id)
+                                translationX = offset.x.toFloat()
+                                translationY = offset.y.toFloat()
+                                val scale = if (dragging) 1.04f else 1f
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .then(if (dragging) Modifier.shadow(8.dp, RoundedCornerShape(14.dp)) else Modifier)
+                            .then(
+                                if (state.editing) {
+                                    Modifier.semantics {
+                                        customActions = buildList {
+                                            if (index > 0) {
+                                                add(CustomAccessibilityAction(moveEarlier) {
+                                                    viewModel.reorder(shown.map { it.id }.moved(index, index - 1)); true
+                                                })
+                                            }
+                                            if (index < shown.lastIndex) {
+                                                add(CustomAccessibilityAction(moveLater) {
+                                                    viewModel.reorder(shown.map { it.id }.moved(index, index + 1)); true
+                                                })
+                                            }
                                         }
                                     }
-                                }
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    camera = camera,
-                    editing = state.editing,
-                    onClick = {
-                        if (state.editing) onEditCamera(camera.id) else onOpenCamera(camera.id)
-                    },
-                    onRetry = { viewModel.retry(camera.id) },
-                    refreshPreview = refreshPreviews && camera.id in visibleIds &&
-                        camera.connectionStatus != CameraConnectionStatus.Checking,
-                    previewScheduler = previewScheduler,
-                    onPreviewConnection = { online ->
-                        viewModel.reportConnection(camera.id, if (online) StreamStatus.Live else StreamStatus.Error)
-                    },
-                )
-            }
-            if (state.visible.isEmpty() && state.all.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        text = stringResource(R.string.cameras_no_match),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 24.dp),
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        camera = camera,
+                        editing = state.editing,
+                        onClick = {
+                            if (state.editing) onEditCamera(camera.id) else onOpenCamera(camera.id)
+                        },
+                        onRetry = { viewModel.retry(camera.id) },
+                        refreshPreview = refreshPreviews && camera.id in visibleIds &&
+                            camera.connectionStatus != CameraConnectionStatus.Checking,
+                        previewScheduler = previewScheduler,
+                        onPreviewConnection = { online ->
+                            viewModel.reportConnection(camera.id, if (online) StreamStatus.Live else StreamStatus.Error)
+                        },
                     )
+                }
+                if (state.visible.isEmpty() && state.all.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = stringResource(R.string.cameras_no_match),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
                 }
             }
         }
+        SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -330,108 +354,110 @@ private fun CameraTile(
         ),
     ) {
         Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .background(if (offline) OfflineVideo else cameraTint(camera.id)),
-                contentAlignment = Alignment.Center,
-            ) {
-                CameraPreviewRefresh(
-                    camera = camera,
-                    enabled = refreshPreview,
-                    scheduler = previewScheduler,
-                    onConnection = onPreviewConnection,
-                    modifier = Modifier.matchParentSize(),
-                )
-                // Keep the last still image visible while a short capture connection is open.
-                Box(Modifier.matchParentSize().background(if (offline) OfflineVideo else cameraTint(camera.id)))
-                if (snapshot != null) {
-                    SnapshotImage(snapshot, Modifier.matchParentSize(), alpha = if (offline) 0.35f else 1f)
-                }
-                if (offline) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_videocam_off),
-                            contentDescription = null,
-                            tint = DangerText,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.camera_offline_since, camera.offlineSince.orEmpty()),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = DangerText,
-                        )
-                    }
-                } else {
-                    if (snapshot == null) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_videocam),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f),
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    if (snapshot != null) {
-                        LastSeenChip(snapshot, Modifier.align(Alignment.BottomStart).padding(6.dp))
-                    } else camera.lastFrameAt?.let { time ->
-                        Text(
-                            text = time,
-                            style = MonoTiny,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(6.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Scrim)
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-                if (editing) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Amber),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_edit),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp)).background(Scrim)
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+            DarkVideoArea {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .background(if (offline) OfflineVideo else cameraTint(camera.id)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    StatusDot(
-                        status = when (camera.connectionStatus) {
-                            CameraConnectionStatus.Online -> StreamStatus.Live
-                            CameraConnectionStatus.Offline -> StreamStatus.Error
-                            CameraConnectionStatus.Unknown, CameraConnectionStatus.Checking -> StreamStatus.Pending
-                        },
-                        size = 7.dp,
+                    CameraPreviewRefresh(
+                        camera = camera,
+                        enabled = refreshPreview,
+                        scheduler = previewScheduler,
+                        onConnection = onPreviewConnection,
+                        modifier = Modifier.matchParentSize(),
                     )
-                    Text(
-                        text = stringResource(when (camera.connectionStatus) {
-                            CameraConnectionStatus.Online -> R.string.camera_online
-                            CameraConnectionStatus.Offline -> R.string.status_error
-                            CameraConnectionStatus.Checking -> R.string.connection_testing
-                            CameraConnectionStatus.Unknown -> R.string.connection_unknown
-                        }),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                    // Keep the last still image visible while a short capture connection is open.
+                    Box(Modifier.matchParentSize().background(if (offline) OfflineVideo else cameraTint(camera.id)))
+                    if (snapshot != null) {
+                        SnapshotImage(snapshot, Modifier.matchParentSize(), alpha = if (offline) 0.35f else 1f)
+                    }
+                    if (offline) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_videocam_off),
+                                contentDescription = null,
+                                tint = DangerText,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.camera_offline_since, camera.offlineSince.orEmpty()),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = DangerText,
+                            )
+                        }
+                    } else {
+                        if (snapshot == null) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_videocam),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f),
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        if (snapshot != null) {
+                            LastSeenChip(snapshot, Modifier.align(Alignment.BottomStart).padding(6.dp))
+                        } else camera.lastFrameAt?.let { time ->
+                            Text(
+                                text = time,
+                                style = MonoTiny,
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(6.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Scrim)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    if (editing) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_edit),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                            .clip(RoundedCornerShape(6.dp)).background(Scrim)
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        StatusDot(
+                            status = when (camera.connectionStatus) {
+                                CameraConnectionStatus.Online -> StreamStatus.Live
+                                CameraConnectionStatus.Offline -> StreamStatus.Error
+                                CameraConnectionStatus.Unknown, CameraConnectionStatus.Checking -> StreamStatus.Pending
+                            },
+                            size = 7.dp,
+                        )
+                        Text(
+                            text = stringResource(when (camera.connectionStatus) {
+                                CameraConnectionStatus.Online -> R.string.camera_online
+                                CameraConnectionStatus.Offline -> R.string.status_error
+                                CameraConnectionStatus.Checking -> R.string.connection_testing
+                                CameraConnectionStatus.Unknown -> R.string.connection_unknown
+                            }),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
                 }
             }
             camera.connectionError?.let {
@@ -470,7 +496,7 @@ private fun CameraTile(
                     Icon(
                         painter = painterResource(R.drawable.ic_star_filled),
                         contentDescription = stringResource(R.string.favourite),
-                        tint = Amber,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(end = 4.dp).size(16.dp),
                     )
                 }
