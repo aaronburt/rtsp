@@ -356,4 +356,17 @@
     <string name="diagnostics_share_failed">Could not share the log</string>
     <string name="diagnostics_empty">Nothing logged yet.</string>
     <string name="diagnostics_view_title">Log (%1$d lines, newest first)</string>
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_resume_title">Open where you left off</string>
+    <string name="settings_resume_subtitle">Start on the camera or multiview you had open last</string>
+    <string name="settings_sub_on_mobile_title">Sub stream on mobile data</string>
+    <string name="settings_sub_on_mobile_subtitle">Live view and multiview start on the lighter stream when you are not on Wi-Fi</string>
+    <string name="settings_stamp_snapshots_title">Stamp snapshots</string>
+    <string name="settings_stamp_snapshots_subtitle">Add the camera name and time to saved snapshots</string>
+    <string name="camera_deleted">Deleted %1$s</string>
+    <string name="undo">Undo</string>
 </resources>

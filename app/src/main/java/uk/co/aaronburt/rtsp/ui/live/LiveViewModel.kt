@@ -50,7 +50,17 @@ data class LiveState(
     val ptzAvailable: Boolean = false,
     val ptzPresets: List<PtzPreset> = emptyList(),
     val ptzError: String? = null,
+    /** The cameras either side of this one in list order, for swiping; null when there is only one. */
+    val previousCameraId: String? = null,
+    val nextCameraId: String? = null,
 )
+
+/** The cameras before and after [id] in [ids], wrapping round at the ends. */
+internal fun neighbours(ids: List<String>, id: String): Pair<String?, String?> {
+    val index = ids.indexOf(id)
+    if (index < 0 || ids.size < 2) return null to null
+    return ids[(index - 1 + ids.size) % ids.size] to ids[(index + 1) % ids.size]
+}
 
 private sealed interface PtzCommand {
     data class Move(val pan: Float, val tilt: Float, val zoom: Float) : PtzCommand
@@ -66,6 +76,8 @@ class LiveViewModel(
     private val ptzConnector: PtzConnector = NoPtz,
     /** Casting to a TV. The screen talks to it directly: its state is app-wide, not this screen's. */
     val casting: CastController = NoCasting,
+    /** The stream to start on; the sub stream when the phone is on mobile data and that setting is on. */
+    initialQuality: StreamQuality = StreamQuality.Main,
 ) : ViewModel() {
     // Conflated, so a held joystick never queues up stale moves: only the newest command is sent.
     private val ptzCommands = Channel<PtzCommand>(Channel.CONFLATED)
@@ -75,8 +87,9 @@ class LiveViewModel(
     private val mutableState = MutableStateFlow(
         LiveState(
             camera = repository.get(cameraId),
+            quality = initialQuality,
             muted = repository.get(cameraId)?.startMuted ?: true,
-        ),
+        ).withNeighbours(repository.cameras.value),
     )
     val state: StateFlow<LiveState> = mutableState
 
@@ -85,9 +98,16 @@ class LiveViewModel(
         connectPtz()
         viewModelScope.launch {
             repository.cameras.collect { cameras ->
-                mutableState.update { it.copy(camera = cameras.firstOrNull { camera -> camera.id == cameraId }) }
+                mutableState.update {
+                    it.copy(camera = cameras.firstOrNull { camera -> camera.id == cameraId }).withNeighbours(cameras)
+                }
             }
         }
+    }
+
+    private fun LiveState.withNeighbours(cameras: List<Camera>): LiveState {
+        val (previous, next) = neighbours(cameras.map { it.id }, cameraId)
+        return copy(previousCameraId = previous, nextCameraId = next)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -222,8 +242,16 @@ class LiveViewModel(
                     recorder = container.recordingController,
                     ptzConnector = container.ptzConnector,
                     casting = container.casting,
+                    initialQuality = startingQuality(
+                        subStreamOnMobileData = container.uiPreferences.subStreamOnMobileData.value,
+                        onMobileData = container.mobileData.onMobileData(),
+                    ),
                 )
             }
         }
     }
 }
+
+/** Live view starts on the main stream, or the sub stream on mobile data when that setting is on. */
+internal fun startingQuality(subStreamOnMobileData: Boolean, onMobileData: Boolean): StreamQuality =
+    if (subStreamOnMobileData && onMobileData) StreamQuality.Sub else StreamQuality.Main

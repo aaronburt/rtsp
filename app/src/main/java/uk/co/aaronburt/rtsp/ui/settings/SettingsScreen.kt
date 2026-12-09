@@ -44,6 +44,7 @@ import uk.co.aaronburt.rtsp.widget.WidgetScheduler
 @Composable
 fun SettingsScreen(
     preferences: DisplayPreferences,
+    uiPreferences: UiPreferences,
     streamDefaults: StreamDefaultsPreferences,
     cameraRepository: CameraRepository,
     appLock: AppLock,
@@ -58,6 +59,8 @@ fun SettingsScreen(
     val multiviewMainStream by preferences.multiviewMainStream.collectAsStateWithLifecycle()
     val defaults by streamDefaults.defaults.collectAsStateWithLifecycle()
     val refreshPreviews by preferences.refreshPreviews.collectAsStateWithLifecycle()
+    val subStreamOnMobileData by uiPreferences.subStreamOnMobileData.collectAsStateWithLifecycle()
+    val stampSnapshots by uiPreferences.stampSnapshots.collectAsStateWithLifecycle()
     val latencyLabel = stringResource(R.string.field_latency)
     val context = LocalContext.current.applicationContext
     val widgetPreferences = remember { WidgetPreferences.create(context) }
@@ -70,6 +73,7 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Text(text = stringResource(R.string.nav_settings), style = MaterialTheme.typography.headlineMedium)
+        AppearanceSection(preferences = uiPreferences)
         AppLockSection(appLock = appLock)
         AppIconSection()
         CameraBackupSection(repository = cameraRepository)
@@ -162,6 +166,18 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.settings_show_clock_subtitle),
                 checked = showClock,
                 onCheckedChange = preferences::setShowClock,
+            )
+            SwitchRow(
+                title = stringResource(R.string.settings_sub_on_mobile_title),
+                subtitle = stringResource(R.string.settings_sub_on_mobile_subtitle),
+                checked = subStreamOnMobileData,
+                onCheckedChange = uiPreferences::setSubStreamOnMobileData,
+            )
+            SwitchRow(
+                title = stringResource(R.string.settings_stamp_snapshots_title),
+                subtitle = stringResource(R.string.settings_stamp_snapshots_subtitle),
+                checked = stampSnapshots,
+                onCheckedChange = uiPreferences::setStampSnapshots,
             )
         }
         DiagnosticsSection()

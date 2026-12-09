@@ -52,6 +52,8 @@ import uk.co.aaronburt.rtsp.security.SharedAppLockStore
 import uk.co.aaronburt.rtsp.snapshot.FileSnapshotStore
 import uk.co.aaronburt.rtsp.storage.createSavedCameraRepository
 import uk.co.aaronburt.rtsp.ui.settings.SharedDisplayPreferences
+import uk.co.aaronburt.rtsp.ui.settings.SharedUiPreferences
+import uk.co.aaronburt.rtsp.data.AndroidMobileDataCheck
 import uk.co.aaronburt.rtsp.ui.settings.SharedStreamDefaultsPreferences
 import uk.co.aaronburt.rtsp.update.Updater
 import uk.co.aaronburt.rtsp.widget.RtspWidget
@@ -107,6 +109,9 @@ class RtspApplication : Application() {
             ),
             snapshotStore = FileSnapshotStore(File(filesDir, "snapshots")),
             displayPreferences = SharedDisplayPreferences.create(this),
+            uiPreferences = SharedUiPreferences.create(this),
+            mobileData = AndroidMobileDataCheck(this),
+            deleteScope = scope,
             recordingStore = recordingStore,
             recordingController = BackgroundRecordingController(streamRecorder) { RecordingService.start(this, it) },
             recordingFolders = recordingStore,
