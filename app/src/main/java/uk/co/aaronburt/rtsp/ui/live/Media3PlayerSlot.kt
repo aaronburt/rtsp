@@ -16,6 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import uk.co.aaronburt.rtsp.recording.ReplayBuffer
 import uk.co.aaronburt.rtsp.R
 import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.player.LiveStreamController
@@ -54,6 +56,8 @@ import uk.co.aaronburt.rtsp.ui.components.LocalSnapshotRecorder
 import uk.co.aaronburt.rtsp.ui.components.SnapshotImage
 import uk.co.aaronburt.rtsp.ui.components.rememberSnapshot
 
+internal val LocalReplayBuffer = staticCompositionLocalOf<ReplayBuffer?> { null }
+
 private const val RECONNECT_ATTEMPTS = 10
 private const val SNAPSHOT_FIRST_FRAME_DELAY_MS = 2_000L
 private const val SNAPSHOT_REFRESH_MS = 60_000L
@@ -72,12 +76,12 @@ internal fun Media3Player(
     engineFactory: (Context, VideoSampleTap?) -> PlayerEngine = { context, tap -> Media3Engine(context, tap) },
 ) {
     val context = LocalContext.current
-    val scope = remember(camera.id) { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+    val replay = LocalReplayBuffer.current
+    val scope = remember(camera.id, replay) { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     val controller = remember(scope) {
         val attempts = if (camera.autoReconnect) RECONNECT_ATTEMPTS else 0
         LiveStreamController(
-            // Recording has its own connection in RecordingService, so the live view does not feed it.
-            engineFactory(context, null),
+            engineFactory(context, replay),
             scope,
             ReconnectPolicy(maxAttempts = attempts),
         )
@@ -109,7 +113,7 @@ internal fun Media3Player(
         }
     }
 
-    val config = remember(camera.url, camera.subUrl, camera.username, camera.password, camera.transport, camera.latencyMs) {
+    val config = remember(camera.activeUrl, camera.activeSubUrl, camera.isRemote, camera.username, camera.password, camera.transport, camera.latencyMs) {
         camera.toStreamConfig()
     }
     LaunchedEffect(controller, muted) { controller.setMuted(muted) }

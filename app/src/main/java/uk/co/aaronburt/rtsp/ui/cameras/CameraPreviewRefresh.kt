@@ -63,7 +63,7 @@ internal fun CameraPreviewRefresh(
     val store = LocalSnapshotStore.current
     val currentOnConnection by rememberUpdatedState(onConnection)
     val currentEngineFactory by rememberUpdatedState(engineFactory)
-    val config = remember(camera.url, camera.subUrl, camera.username, camera.password, camera.transport, camera.latencyMs) {
+    val config = remember(camera.activeUrl, camera.activeSubUrl, camera.isRemote, camera.username, camera.password, camera.transport, camera.latencyMs) {
         camera.toStreamConfig()
     }
     var session by remember(camera.id) { mutableStateOf<PreviewSession?>(null) }

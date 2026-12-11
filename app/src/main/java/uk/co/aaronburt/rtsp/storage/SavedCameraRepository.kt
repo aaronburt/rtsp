@@ -146,6 +146,9 @@ class RoomCameraRepository(
             name = camera.name.trim(),
             mainUrl = main.url,
             subUrl = sub?.url,
+            remoteUrl = camera.remoteUrl?.trim()?.takeIf { it.isNotEmpty() },
+            remoteSubUrl = camera.remoteSubUrl?.trim()?.takeIf { it.isNotEmpty() },
+            useRemote = camera.useRemote && !camera.remoteUrl.isNullOrBlank(),
             username = username,
             password = password,
         )
@@ -168,6 +171,9 @@ class RoomCameraRepository(
         recorderChannel = camera.recorderChannel,
         recorderPort = camera.recorderPort,
         sortOrder = camera.sortOrder,
+        remoteUrlCipher = camera.remoteUrl?.let { cipher.encrypt(it, "${camera.id}/remote") },
+        remoteSubUrlCipher = camera.remoteSubUrl?.let { cipher.encrypt(it, "${camera.id}/remote-sub") },
+        useRemote = camera.useRemote,
     )
 
     private fun toModel(entity: CameraEntity) = SavedCamera(
@@ -187,6 +193,9 @@ class RoomCameraRepository(
         recorderChannel = entity.recorderChannel,
         recorderPort = entity.recorderPort,
         sortOrder = entity.sortOrder,
+        remoteUrl = entity.remoteUrlCipher?.let { cipher.decrypt(it, "${entity.id}/remote") },
+        remoteSubUrl = entity.remoteSubUrlCipher?.let { cipher.decrypt(it, "${entity.id}/remote-sub") },
+        useRemote = entity.useRemote,
     )
 
     private fun ordered(list: List<SavedCamera>): List<SavedCamera> =

@@ -12,9 +12,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.flow
@@ -138,20 +140,43 @@ class LiveViewModel(
     }
 
     private fun connectPtz() {
+        if (ptzConnector === NoPtz) return
         viewModelScope.launch {
-            val camera = repository.cameras.mapNotNull { cameras -> cameras.firstOrNull { it.id == cameraId } }.first()
-            val controller = try {
-                ptzConnector.connect(camera)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            } ?: return@launch
-            ptzController = controller
-            mutableState.update { it.copy(ptzAvailable = true) }
-            launch { sendPtzCommands(controller) }
-            val presets = runCatching { controller.presets() }.getOrDefault(emptyList())
-            mutableState.update { it.copy(ptzPresets = presets) }
+            repository.cameras
+                .mapNotNull { cameras -> cameras.firstOrNull { it.id == cameraId } }
+                .distinctUntilChanged { old, new ->
+                    old.activeUrl == new.activeUrl && old.username == new.username && old.password == new.password
+                }
+                .collectLatest { camera ->
+                    val controller = try {
+                        ptzConnector.connect(camera)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    } ?: return@collectLatest
+                    ptzController = controller
+                    mutableState.update { it.copy(ptzAvailable = true) }
+                    try {
+                        coroutineScope {
+                            launch { sendPtzCommands(controller) }
+                            val presets = try {
+                                controller.presets()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
+                            mutableState.update { it.copy(ptzPresets = presets) }
+                        }
+                    } finally {
+                        stopPtz()
+                        mutableState.update {
+                            it.copy(ptzAvailable = false, ptzPresets = emptyList(), ptzError = null)
+                        }
+                        ptzCommands.tryReceive()
+                    }
+                }
         }
     }
 
@@ -189,10 +214,14 @@ class LiveViewModel(
 
     override fun onCleared() {
         ptzCommands.close()
-        // Leaving the screen mid-move would otherwise leave the camera turning, so stop it on a scope
-        // that outlives this view model.
+    }
+
+    private fun stopPtz() {
         val controller = ptzController ?: return
+        ptzController = null
+        // Stop an in-flight move even if the screen or its connection has just closed.
         if (ptzMoving) CoroutineScope(Dispatchers.IO).launch { runCatching { controller.stop() } }
+        ptzMoving = false
     }
 
     fun setQuality(quality: StreamQuality) {
@@ -213,6 +242,12 @@ class LiveViewModel(
 
     fun toggleDetails() {
         mutableState.update { it.copy(detailsOpen = !it.detailsOpen) }
+    }
+
+    fun selectRemote(useRemote: Boolean) {
+        val camera = repository.get(cameraId) ?: return
+        if (camera.remoteUrl.isNullOrBlank() || camera.useRemote == useRemote) return
+        repository.save(camera.copy(useRemote = useRemote))
     }
 
     fun toggleFavourite() {

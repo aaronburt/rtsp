@@ -27,7 +27,7 @@ fun splitCredentials(input: String): UrlParts {
     return UrlParts(cleaned, decode(user), password?.let(::decode))
 }
 
-fun displayUrl(camera: Camera): String = splitCredentials(camera.url).url
+fun displayUrl(camera: Camera): String = splitCredentials(camera.activeUrl).url
 
 private fun decode(value: String): String =
     runCatching { URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)

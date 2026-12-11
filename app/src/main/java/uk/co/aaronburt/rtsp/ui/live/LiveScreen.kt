@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +66,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import uk.co.aaronburt.rtsp.recording.NoRecordingStore
+import uk.co.aaronburt.rtsp.recording.RecordingStore
+import uk.co.aaronburt.rtsp.recording.ReplayBuffer
 import uk.co.aaronburt.rtsp.R
 import uk.co.aaronburt.rtsp.ui.theme.DarkVideoArea
 import uk.co.aaronburt.rtsp.cast.CastState
@@ -77,7 +81,10 @@ import uk.co.aaronburt.rtsp.player.StreamDetails
 import uk.co.aaronburt.rtsp.player.RtspTransport
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uk.co.aaronburt.rtsp.ui.components.ImmersiveEffect
 import uk.co.aaronburt.rtsp.ui.components.LandscapeLockEffect
 import uk.co.aaronburt.rtsp.ui.components.SegmentedToggle
@@ -108,6 +115,7 @@ fun LiveScreen(
     stampSnapshots: Boolean = false,
     zoomPresets: ZoomPresetStore = NoZoomPresets,
     autoPictureInPicture: Boolean = false,
+    replayStore: RecordingStore = NoRecordingStore,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val camera = state.camera
@@ -143,6 +151,33 @@ fun LiveScreen(
         stampName = camera.name.takeIf { stampSnapshots },
     )
     val scope = rememberCoroutineScope()
+    val replay = remember(camera.id, allowRecording, replayStore) {
+        if (allowRecording && replayStore !== NoRecordingStore) ReplayBuffer() else null
+    }
+    val replayReady = replay?.ready?.collectAsStateWithLifecycle()?.value == true
+    var savingReplay by remember(camera.id) { mutableStateOf(false) }
+    val replaySaved = stringResource(R.string.replay_saved)
+    val replayFailed = stringResource(R.string.replay_failed)
+    val saveReplay: () -> Unit = save@{
+        if (savingReplay || status != StreamStatus.Live) return@save
+        val clip = replay?.snapshot() ?: return@save
+        val endMs = System.currentTimeMillis()
+        savingReplay = true
+        scope.launch {
+            val message = try {
+                withContext(Dispatchers.IO) { clip.save(replayStore, camera.name, endMs) }
+                replaySaved
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                replayFailed
+            } finally {
+                savingReplay = false
+            }
+            snapshot.messages.showSnackbar(message)
+        }
+    }
+    val canSaveReplay = replayReady && !savingReplay && status == StreamStatus.Live
     var videoBounds by remember(camera.id) { mutableStateOf<Rect?>(null) }
     val trackBounds = Modifier.onGloballyPositioned {
         val bounds = it.boundsInWindow()
@@ -177,7 +212,7 @@ fun LiveScreen(
     val autoEnter = if (autoPictureInPicture && pipEnabled) AutoEnterRequest(frameAspect ?: (16f / 9f), videoBounds) else null
     LaunchedEffect(pictureInPicture, autoEnter) { pictureInPicture.setAutoEnter(autoEnter) }
     DisposableEffect(pictureInPicture) { onDispose { pictureInPicture.setAutoEnter(null) } }
-    val player = remember(camera.id) {
+    val player = remember(camera.id, replay) {
         movableContentOf { current: Camera, quality: StreamQuality, muted: Boolean, zoomEnabled: Boolean ->
             ZoomableVideo(
                 enabled = zoomEnabled,
@@ -187,10 +222,12 @@ fun LiveScreen(
             ) {
                 val zoom = LocalVideoZoom.current
                 SideEffect { zoomRef[0] = zoom }
-                playerSlot(current, quality, muted, Modifier.fillMaxSize()) {
-                    if (it.status != playerInfo.value.status) viewModel.reportConnection(it.status)
-                    playerInfo.value = it.copy(details = StreamDetails())
-                    playerDetails.value = it.details
+                CompositionLocalProvider(LocalReplayBuffer provides replay) {
+                    playerSlot(current, quality, muted, Modifier.fillMaxSize()) {
+                        if (it.status != playerInfo.value.status) viewModel.reportConnection(it.status)
+                        playerInfo.value = it.copy(details = StreamDetails())
+                        playerDetails.value = it.details
+                    }
                 }
             }
         }
@@ -210,6 +247,9 @@ fun LiveScreen(
                         onBack = onBack,
                         onSnapshot = snapshot.capture,
                         snapshotEnabled = snapshot.enabled,
+                        showReplay = replay != null,
+                        replayEnabled = canSaveReplay,
+                        onSaveReplay = saveReplay,
                         onPictureInPicture = enterPip,
                         showPictureInPicture = pictureInPicture.supported,
                         pictureInPictureEnabled = pipEnabled,
@@ -268,12 +308,29 @@ fun LiveScreen(
                     .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                if (!camera.remoteUrl.isNullOrBlank()) {
+                    SegmentedToggle(
+                        options = listOf(false, true),
+                        selected = camera.isRemote,
+                        label = { stringResource(if (it) R.string.stream_remote else R.string.stream_home) },
+                        onSelect = viewModel::selectRemote,
+                    )
+                }
                 if (allowRecording || state.recording) {
                     val toggleRecording = rememberRecordingToggle(recording = state.recording, toggle = viewModel::toggleRecording)
                     RecordButton(
                         recording = state.recording,
                         seconds = state.recordingSeconds,
                         onClick = toggleRecording,
+                    )
+                }
+                if (replay != null) {
+                    ActionButton(
+                        icon = R.drawable.ic_history,
+                        label = stringResource(R.string.save_replay),
+                        enabled = canSaveReplay,
+                        onClick = saveReplay,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 CastStatusCard(
@@ -405,6 +462,9 @@ private fun VideoOverlays(
     onBack: () -> Unit,
     onSnapshot: () -> Unit = {},
     snapshotEnabled: Boolean = false,
+    showReplay: Boolean = false,
+    replayEnabled: Boolean = false,
+    onSaveReplay: () -> Unit = {},
     onPictureInPicture: () -> Unit = {},
     showPictureInPicture: Boolean = false,
     pictureInPictureEnabled: Boolean = false,
@@ -446,6 +506,10 @@ private fun VideoOverlays(
             Row(modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OverlayButton(R.drawable.ic_photo_camera, stringResource(R.string.action_snapshot),
                     onSnapshot, enabled = snapshotEnabled)
+                if (showReplay) {
+                    OverlayButton(R.drawable.ic_history, stringResource(R.string.save_replay),
+                        onSaveReplay, enabled = replayEnabled)
+                }
                 if (showPictureInPicture) {
                     OverlayButton(R.drawable.ic_picture_in_picture, stringResource(R.string.action_picture_in_picture),
                         onPictureInPicture, enabled = pictureInPictureEnabled)

@@ -89,7 +89,7 @@ class OfflineAlerts(
         val recovered = mutableListOf<String>()
         for (camera in cameras) {
             // Where this camera has to be seen from: its own local network, or anywhere for a public one.
-            val from = if (isPrivateHost(cameraHost(camera.url))) network else ANYWHERE
+            val from = if (isPrivateHost(cameraHost(camera.activeUrl))) network else ANYWHERE
             when (camera.connectionStatus) {
                 CameraConnectionStatus.Online -> {
                     if (from != null) seenFrom[camera.id] = from

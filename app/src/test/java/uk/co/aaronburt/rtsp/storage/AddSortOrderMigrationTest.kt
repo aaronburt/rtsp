@@ -6,6 +6,8 @@ import javax.crypto.KeyGenerator
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,6 +45,9 @@ class AddSortOrderMigrationTest {
         assertEquals(listOf(0, 1, 2, 3), rows.map { it.sortOrder }.sorted())
         // The encrypted URLs are untouched.
         val alpha = rows.single { it.id == "a" }
+        assertNull(alpha.remoteUrlCipher)
+        assertNull(alpha.remoteSubUrlCipher)
+        assertFalse(alpha.useRemote)
         assertEquals("rtsp://10.0.0.1/a", cipher.decrypt(alpha.mainUrlCipher, mainUrlContext("a")))
     }
 

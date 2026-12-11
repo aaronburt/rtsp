@@ -31,12 +31,16 @@ data class ActiveStream(val config: StreamConfig, val quality: StreamQuality) {
 
 fun Camera.toStreamConfig(): StreamConfig = StreamConfig(
     name = name,
-    mainUrl = withCredentials(splitCredentials(url).url, username, password),
-    subUrl = subUrl?.takeIf { it.isNotBlank() }
-        ?.let { withCredentials(splitCredentials(it).url, username, password) },
+    mainUrl = credentialsFor(activeUrl),
+    subUrl = activeSubUrl?.takeIf { it.isNotBlank() }?.let(::credentialsFor),
     transport = when (transport) {
         Transport.Udp -> RtspTransport.UDP
         Transport.Tcp, Transport.Auto -> RtspTransport.TCP
     },
     latencyMs = latencyMs,
 )
+
+private fun Camera.credentialsFor(url: String): String {
+    val parts = splitCredentials(url)
+    return if (isRemote && parts.username != null) url else withCredentials(parts.url, username, password)
+}

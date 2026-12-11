@@ -23,12 +23,18 @@ data class SavedCamera(
     val recorderChannel: Int? = null,
     val recorderPort: Int? = null,
     val sortOrder: Int = 0,
+    val remoteUrl: String? = null,
+    val remoteSubUrl: String? = null,
+    val useRemote: Boolean = false,
 ) {
-    val hasSubStream: Boolean get() = !subUrl.isNullOrBlank()
+    private val isRemote: Boolean get() = useRemote && !remoteUrl.isNullOrBlank()
+    private val activeSubUrl: String? get() = if (isRemote) remoteSubUrl else subUrl
+    val hasSubStream: Boolean get() = !activeSubUrl.isNullOrBlank()
 
     fun streamUrl(kind: StreamKind): String {
-        val base = if (kind == StreamKind.Sub && hasSubStream) subUrl!! else mainUrl
-        return injectUrlCredentials(base, username, password)
+        val main = if (isRemote) remoteUrl ?: mainUrl else mainUrl
+        val base = if (kind == StreamKind.Sub) activeSubUrl?.takeIf { it.isNotBlank() } ?: main else main
+        return if (isRemote && splitUrlCredentials(base).username != null) base else injectUrlCredentials(base, username, password)
     }
 
     override fun toString(): String =

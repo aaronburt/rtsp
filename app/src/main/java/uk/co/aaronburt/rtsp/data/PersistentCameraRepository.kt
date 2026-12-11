@@ -38,6 +38,9 @@ class PersistentCameraRepository(
                 recorderType = camera.recorderType,
                 recorderChannel = camera.recorderChannel,
                 recorderPort = camera.recorderPort,
+                remoteUrl = camera.remoteUrl,
+                remoteSubUrl = camera.remoteSubUrl,
+                useRemote = camera.useRemote,
             ),
         )
     }
@@ -67,5 +70,8 @@ class PersistentCameraRepository(
         recorderType = camera.recorderType,
         recorderChannel = camera.recorderChannel,
         recorderPort = camera.recorderPort,
+        remoteUrl = camera.remoteUrl,
+        remoteSubUrl = camera.remoteSubUrl,
+        useRemote = camera.useRemote,
     )
 }

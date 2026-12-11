@@ -13,7 +13,11 @@ import uk.co.aaronburt.rtsp.data.Camera
 class CameraBackupFileTest {
     private val cameras = listOf(
         Camera(id = "1", name = "Front door", url = "rtsp://192.168.1.20:554/stream1", username = "admin", password = "s3cret"),
-        Camera(id = "2", name = "Garden", url = "rtsp://192.168.1.21/live", subUrl = "rtsp://192.168.1.21/sub", favourite = true),
+        Camera(
+            id = "2", name = "Garden", url = "rtsp://192.168.1.21/live",
+            subUrl = "rtsp://192.168.1.21/sub", favourite = true,
+            remoteUrl = "rtsp://vpn.example/live", remoteSubUrl = "rtsp://vpn.example/sub", useRemote = true,
+        ),
     )
 
     @Test

@@ -163,7 +163,8 @@ object EncryptedCameraBackup {
 
     private fun encodeJson(cameras: List<Camera>): String {
         val entries = JSONArray()
-        cameras.forEach { camera ->
+        val remoteStreams = JSONObject()
+        cameras.forEachIndexed { index, camera ->
             entries.put(JSONArray().apply {
                 put(camera.name)
                 put(camera.url)
@@ -176,19 +177,31 @@ object EncryptedCameraBackup {
                 put(camera.startMuted)
                 put(camera.favourite)
             })
+            camera.remoteUrl?.let { remoteUrl ->
+                remoteStreams.put(index.toString(), JSONArray().apply {
+                    put(remoteUrl)
+                    put(camera.remoteSubUrl ?: JSONObject.NULL)
+                    put(camera.isRemote)
+                })
+            }
         }
-        return JSONObject().put("version", 1).put("cameras", entries).toString()
+        return JSONObject().put("version", 1).put("cameras", entries).apply {
+            if (remoteStreams.length() > 0) put("remoteStreams", remoteStreams)
+        }.toString()
     }
 
     private fun decodeJson(text: String): List<Camera> {
         val root = JSONObject(text)
         require(root.getInt("version") == 1)
         val rows = root.getJSONArray("cameras")
+        val remoteStreams = root.optJSONObject("remoteStreams")
         require(rows.length() in 1..MAX_CAMERAS)
         return List(rows.length()) { index ->
             val row = rows.getJSONArray(index)
             require(row.length() == 10)
-            fun stringAt(i: Int, max: Int): String = (row.get(i) as? String)
+            val remote = remoteStreams?.optJSONArray(index.toString())
+            if (remote != null) require(remote.length() == 3)
+            fun stringAt(i: Int, max: Int, fields: JSONArray = row): String = (fields.get(i) as? String)
                 ?.also { require(it.length <= max) } ?: error("Invalid backup")
             fun flagAt(i: Int) = row.get(i) as? Boolean ?: error("Invalid backup")
             fun rtspUrl(value: String): String {
@@ -212,6 +225,9 @@ object EncryptedCameraBackup {
                 autoReconnect = flagAt(7),
                 startMuted = flagAt(8),
                 favourite = flagAt(9),
+                remoteUrl = remote?.let { rtspUrl(stringAt(0, 8_192, it)) },
+                remoteSubUrl = remote?.takeUnless { it.isNull(1) }?.let { rtspUrl(stringAt(1, 8_192, it)) },
+                useRemote = remote?.getBoolean(2) ?: false,
             )
         }
     }

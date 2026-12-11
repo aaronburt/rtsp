@@ -38,14 +38,20 @@ class FileRecordingStore(
     override fun delete(id: String): Boolean = file(id)?.delete() ?: false
 
     override fun create(title: String, startedAtMs: Long): PendingRecording {
-        if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Could not create the recordings folder")
+        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) throw IOException("Could not create the recordings folder")
         val base = recordingBaseName(title, startedAtMs)
-        var candidate = File(directory, "$base$RECORDING_EXTENSION$PARTIAL_SUFFIX")
-        var suffix = 1
-        while (candidate.exists() || File(directory, candidate.name.removeSuffix(PARTIAL_SUFFIX)).exists()) {
-            candidate = File(directory, "$base-${suffix++}$RECORDING_EXTENSION$PARTIAL_SUFFIX")
+        var suffix = 0
+        while (true) {
+            val name = if (suffix == 0) base else "$base-$suffix"
+            val target = File(directory, "$name$RECORDING_EXTENSION")
+            val candidate = File(directory, "${target.name}$PARTIAL_SUFFIX")
+            // Reserve the name before a live recording or replay can choose the same file.
+            if (!target.exists() && candidate.createNewFile()) {
+                if (!target.exists()) return PartialFile(candidate)
+                candidate.delete()
+            }
+            suffix++
         }
-        return PartialFile(candidate)
     }
 
     override fun commit(pending: PendingRecording) {

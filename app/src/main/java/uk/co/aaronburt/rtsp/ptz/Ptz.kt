@@ -44,9 +44,9 @@ class OnvifPtzConnector(
     },
 ) : PtzConnector {
     override suspend fun connect(camera: Camera): PtzController? {
-        val address = RecorderAddress.parse(camera.url) ?: return null
+        val address = RecorderAddress.parse(camera.activeUrl) ?: return null
         // Logins can be saved separately, in the URL's user info, or XMEye-style in its path.
-        val userInfo = splitCredentials(camera.url)
+        val userInfo = splitCredentials(camera.activeUrl)
         val credentials = OnvifCredentials(
             camera.username.ifEmpty { userInfo.username ?: address.username.orEmpty() },
             camera.password.ifEmpty { userInfo.password ?: address.password.orEmpty() },

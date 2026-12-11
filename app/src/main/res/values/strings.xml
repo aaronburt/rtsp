@@ -139,8 +139,8 @@
     <string name="delete_camera_message">%1$s will be removed from this device.</string>
     <string name="save_camera">Save camera</string>
     <string name="field_name">Name</string>
-    <string name="field_url">RTSP URL</string>
-    <string name="field_sub_url">Sub stream URL (optional)</string>
+    <string name="field_url">Home RTSP URL</string>
+    <string name="field_sub_url">Home substream URL (optional)</string>
     <string name="field_sub_url_hint">Lower resolution stream used by the Sub toggle.</string>
     <string name="discovery_title">Find cameras on this network</string>
     <string name="discovery_hint">Looks for ONVIF and RTSP cameras on your Wi-Fi. Tap one to fill in its details.</string>
@@ -231,7 +231,7 @@
     <string name="player_reconnecting">Reconnecting in %1$ds (attempt %2$d of %3$d)</string>
     <string name="player_failed">Could not connect</string>
     <string name="player_retry">Retry</string>
-    <string name="test_connection">Test connection</string>
+    <string name="test_connection">Test home connection</string>
     <string name="connection_testing">Checking…</string>
     <string name="connection_success">Connection successful</string>
     <string name="connection_unknown">Not checked</string>
@@ -396,4 +396,13 @@
     <string name="settings_stamp_snapshots_subtitle">Add the camera name and time to saved snapshots</string>
     <string name="camera_deleted">Deleted %1$s</string>
     <string name="undo">Undo</string>
+    <string name="field_remote_url">Remote stream URL (optional)</string>
+    <string name="field_remote_url_hint">Enter the VPN address, then choose Remote in the live view.</string>
+    <string name="field_remote_sub_url">Remote substream URL (optional)</string>
+    <string name="test_remote_connection">Test remote connection</string>
+    <string name="stream_home">Home</string>
+    <string name="stream_remote">Remote</string>
+    <string name="save_replay">Save last 30 seconds</string>
+    <string name="replay_saved">Clip saved to Recordings</string>
+    <string name="replay_failed">Could not save the clip</string>
 </resources>

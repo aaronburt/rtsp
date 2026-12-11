@@ -23,6 +23,9 @@ data class CameraEntity(
     val recorderPort: Int? = null,
     /** Position in the camera list, set by dragging; lower comes first. */
     @ColumnInfo(defaultValue = "0") val sortOrder: Int = 0,
+    @ColumnInfo(name = "remoteUrl") val remoteUrlCipher: String? = null,
+    @ColumnInfo(name = "remoteSubUrl") val remoteSubUrlCipher: String? = null,
+    @ColumnInfo(defaultValue = "0") val useRemote: Boolean = false,
 )
 
 internal fun mainUrlContext(cameraId: String): String = "$cameraId/main"
