@@ -35,11 +35,14 @@
 - Stream details with resolution, frame rate, codec, video bitrate and negotiated TCP/UDP transport
 - Fullscreen live view rotates to landscape and restores the previous orientation on exit
 - Save and share a snapshot from the current live frame, including in fullscreen
-- Picture-in-picture for a single live camera, with the stream continuing while another app is open
+- Picture-in-picture for a single live camera, with the stream continuing while another app is open. It starts by itself when you go home from a live camera (turn this off under Settings → Live view)
+- Pinch to zoom on live view, with up to four saved zoom presets per camera to tap back to (long-press a preset to remove it)
 - Cast a live camera to a TV on your Wi-Fi: Chromecast and Google TV, plus LG webOS and other DLNA TVs. The phone repackages the camera's video without re-encoding and serves it to the TV, with no Google Play services needed
 - Default transport, latency buffer and muted state for newly added cameras
 - Multiview grids of 1, 2x2 or 2x3 using sub streams to save bandwidth
 - Favourites, search and last-seen snapshots
+- Search saved recordings by camera name and filter them to today, the last 7 or 30 days, or a day you pick
+- Encrypted camera backup as QR images or a single `.rtspbackup` file, protected with a PIN or password
 - Drag cameras into your own order under Edit; multiview and the widget follow it
 - Home screen widget with a resizable grid of last-seen snapshots (in your camera list order), name, status dot and snapshot time. Tap a tile to open that camera live. Refreshes in the background every 30 minutes, on Wi-Fi only by default
 - Optional image preview refresh every 15 seconds for visible cameras in the camera list

@@ -5,7 +5,23 @@ import android.content.Intent
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.ui.res.pluralStringResource
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +59,8 @@ import uk.co.aaronburt.rtsp.recording.recordingShareIntent
 @Composable
 fun RecordingsScreen(viewModel: RecordingsViewModel, modifier: Modifier = Modifier) {
     val recordings by viewModel.recordings.collectAsStateWithLifecycle()
+    val visible by viewModel.visible.collectAsStateWithLifecycle()
+    val filter by viewModel.filter.collectAsStateWithLifecycle()
     val folder by viewModel.folder.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<Recording?>(null) }
@@ -72,8 +90,29 @@ fun RecordingsScreen(viewModel: RecordingsViewModel, modifier: Modifier = Modifi
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
+            RecordingFilterBar(
+                filter = filter,
+                onQueryChange = viewModel::setQuery,
+                onDateChange = viewModel::setDateFilter,
+            )
+            if (visible.isEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.recordings_no_matches),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = viewModel::clearFilter) { Text(stringResource(R.string.recordings_clear_filters)) }
+                }
+            } else if (filter.active) {
+                Text(
+                    text = pluralStringResource(R.plurals.recordings_match_count, visible.size, visible.size, recordings.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(recordings, key = { it.id }) { recording ->
+                items(visible, key = { it.id }) { recording ->
                     RecordingRow(
                         recording = recording,
                         onPlay = {
@@ -163,6 +202,97 @@ private fun RecordingRow(recording: Recording, onPlay: () -> Unit, onShare: () -
                     modifier = Modifier.size(22.dp),
                 )
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RecordingFilterBar(
+    filter: RecordingFilter,
+    onQueryChange: (String) -> Unit,
+    onDateChange: (RecordingDateFilter) -> Unit,
+) {
+    var picking by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = filter.query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        placeholder = { Text(stringResource(R.string.recordings_search_hint)) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.size(20.dp)) },
+        trailingIcon = if (filter.query.isNotEmpty()) {
+            {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(
+                        painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.recordings_clear_search),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        shape = RoundedCornerShape(12.dp),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(
+            RecordingDateFilter.Any to R.string.recordings_date_any,
+            RecordingDateFilter.Today to R.string.recordings_date_today,
+            RecordingDateFilter.Last7Days to R.string.recordings_date_7_days,
+            RecordingDateFilter.Last30Days to R.string.recordings_date_30_days,
+        ).forEach { (option, label) ->
+            FilterChip(
+                selected = filter.date == option,
+                onClick = { onDateChange(option) },
+                label = { Text(stringResource(label)) },
+            )
+        }
+        val day = filter.date as? RecordingDateFilter.Day
+        FilterChip(
+            selected = day != null,
+            onClick = { picking = true },
+            label = {
+                Text(
+                    day?.date?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+                        ?: stringResource(R.string.recordings_date_pick),
+                )
+            },
+        )
+    }
+    if (picking) {
+        val initial = (filter.date as? RecordingDateFilter.Day)?.date
+            ?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
+        val todayUtcEnd = LocalDate.now().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = initial,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis < todayUtcEnd
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { picking = false },
+            confirmButton = {
+                TextButton(
+                    enabled = state.selectedDateMillis != null,
+                    onClick = {
+                        state.selectedDateMillis?.let { millis ->
+                            // The picker gives midnight UTC for the chosen day.
+                            onDateChange(RecordingDateFilter.Day(Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()))
+                        }
+                        picking = false
+                    },
+                ) { Text(stringResource(R.string.recordings_date_pick_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { picking = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        ) {
+            DatePicker(state = state)
         }
     }
 }

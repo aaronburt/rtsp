@@ -29,6 +29,8 @@ import uk.co.aaronburt.rtsp.snapshot.SnapshotPruningRepository
 import uk.co.aaronburt.rtsp.snapshot.SnapshotRecorder
 import uk.co.aaronburt.rtsp.snapshot.SnapshotStore
 import uk.co.aaronburt.rtsp.snapshot.StoreSnapshotRecorder
+import uk.co.aaronburt.rtsp.ui.live.InMemoryZoomPresetStore
+import uk.co.aaronburt.rtsp.ui.live.ZoomPresetStore
 import uk.co.aaronburt.rtsp.ui.settings.DisplayPreferences
 import uk.co.aaronburt.rtsp.ui.settings.InMemoryDisplayPreferences
 import uk.co.aaronburt.rtsp.ui.settings.InMemoryUiPreferences
@@ -67,6 +69,8 @@ class AppContainer(
     val mobileData: MobileDataCheck = NeverOnMobileData,
     /** Where held-back deletes finish; it outlives any screen. */
     deleteScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+    /** Saved zoom positions for each camera. */
+    val zoomPresets: ZoomPresetStore = InMemoryZoomPresetStore(),
 ) {
     /** Deletes wait a few seconds for an undo before they reach storage and the snapshot store. */
     val undoableDeletes = UndoableDeleteRepository(SnapshotPruningRepository(repository, snapshotStore), deleteScope)

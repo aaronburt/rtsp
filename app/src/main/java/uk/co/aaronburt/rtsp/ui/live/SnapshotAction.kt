@@ -54,7 +54,11 @@ fun rememberSnapshotAction(
         scope.launch {
             if (messages.showSnackbar(savedMessage, shareLabel, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
                 try {
-                    context.startActivity(Intent.createChooser(exporter.shareIntent(uri), shareLabel))
+                    // Not a "leave the app" action, so it doesn't send the live view into picture-in-picture.
+                    context.startActivity(
+                        Intent.createChooser(exporter.shareIntent(uri), shareLabel)
+                            .addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION),
+                    )
                 } catch (_: RuntimeException) {
                     messages.showSnackbar(shareFailed)
                 }
