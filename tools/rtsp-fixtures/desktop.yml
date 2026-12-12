@@ -1,0 +1,21 @@
+rtspAddress: 127.0.0.1:18554
+rtpAddress: 127.0.0.1:18556
+rtcpAddress: 127.0.0.1:18557
+rtspTransports: [tcp, udp]
+rtmp: false
+hls: false
+webrtc: false
+srt: false
+moq: false
+authInternalUsers:
+  - user: any
+    permissions:
+      - action: publish
+  - user: viewer
+    pass: streamtest
+    permissions:
+      - action: read
+paths:
+  camera:
+  hevc:
+  missing:
