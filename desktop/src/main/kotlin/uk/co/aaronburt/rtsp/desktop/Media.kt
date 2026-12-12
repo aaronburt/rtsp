@@ -14,6 +14,7 @@ import java.time.Instant
 import java.util.EnumSet
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,7 @@ import org.freedesktop.gstreamer.Caps
 import org.freedesktop.gstreamer.Element
 import org.freedesktop.gstreamer.ElementFactory
 import org.freedesktop.gstreamer.FlowReturn
+import org.freedesktop.gstreamer.GhostPad
 import org.freedesktop.gstreamer.Gst
 import org.freedesktop.gstreamer.Pipeline
 import org.freedesktop.gstreamer.Sample
@@ -49,6 +51,7 @@ import uk.co.aaronburt.rtsp.player.toStreamConfig
 
 internal object MediaRuntime {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Synchronized
     fun initialise() {
@@ -57,6 +60,7 @@ internal object MediaRuntime {
                 ?: System.getProperty("compose.application.resources.dir")?.let(Path::of)?.resolve("gstreamer")
             if (root != null && Files.isDirectory(root)) {
                 val bin = root.resolve("bin").toString()
+                System.setProperty("jna.library.path", bin)
                 Kernel32.INSTANCE.SetEnvironmentVariable("PATH", bin + ";" + System.getenv("PATH").orEmpty())
                 check(Native.load("kernel32", LibrarySearch::class.java).SetDllDirectoryW(WString(bin)))
                 Kernel32.INSTANCE.SetEnvironmentVariable("GST_PLUGIN_SYSTEM_PATH_1_0", root.resolve("lib/gstreamer-1.0").toString())
@@ -68,12 +72,14 @@ internal object MediaRuntime {
                 }
             }
         }
-        Gst.init()
+        Gst.init(org.freedesktop.gstreamer.Version.of(1, 24))
     }
 }
 
 internal data class VideoFrame(val width: Int, val height: Int, val stride: Int, val bytes: ByteArray)
-internal data class StreamDetails(val codec: String, val decoder: String, val transport: String)
+internal data class StreamDetails(
+    val codec: String, val decoder: String, val transport: String, val width: Int, val height: Int,
+)
 
 internal data class EncodedVideo(
     val caps: String,
@@ -155,9 +161,15 @@ internal class RtspSession(
         var hardware = Platform.isWindows()
         var switchedTransport = false
         while (true) {
-            val failure = playOnce(tcp, hardware) {
-                attempts = 0
-                message.value = "Live"
+            val failure = try {
+                playOnce(tcp, hardware) {
+                    attempts = 0
+                    message.value = "Live"
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Failure.Decoder
             }
             replay.clear()
             sampleSinks.value?.close()
@@ -300,19 +312,42 @@ internal class RtspSession(
             add(if (hevc) "avdec_h265" else "avdec_h264")
             add(if (hevc) "libde265dec" else "openh264dec")
         }
-        val decoder = candidates.firstOrNull { ElementFactory.find(it) != null } ?: error("No decoder")
+        val decoder = candidates.firstOrNull { runCatching { ElementFactory.find(it) }.isSuccess } ?: error("No decoder")
         val capSize = if (tiled) ",width=[1,640],height=[1,360]" else ""
-        val tap = if (useReplay || !tiled) {
-            " feed. ! queue ! appsink name=encoded emit-signals=true sync=false wait-on-eos=false"
-        } else ""
-        val bin = Gst.parseBinFromDescription(
-            "queue ! rtp${media}depay ! ${media}parse ! video/x-$media,stream-format=$format,alignment=au " +
-                "! tee name=feed feed. ! queue ! $decoder name=decoder ! videoconvertscale " +
-                "! video/x-raw,format=BGRA$capSize " +
-                "! appsink name=picture emit-signals=true max-buffers=1 drop=true wait-on-eos=false$tap",
-            true,
-        )
-        val pictureSink = bin.getElementByName("picture") as AppSink
+        val bin = Bin()
+        val ingress = ElementFactory.make("queue", "ingress")
+        val depay = ElementFactory.make("rtp${media}depay", "depay")
+        val tee = ElementFactory.make("tee", "feed")
+        val rawQueue = ElementFactory.make("queue", "raw")
+        val rawParser = ElementFactory.make("${media}parse", "raw-parser")
+        val rawFormat = ElementFactory.make("capsfilter", "decoder-format").also {
+            it.set("caps", Caps.fromString("video/x-$media,stream-format=byte-stream,alignment=au"))
+        }
+        val decode = ElementFactory.make(decoder, "decoder")
+        val convert = ElementFactory.make("videoconvertscale", "convert")
+        val pictureSink = AppSink("picture").apply {
+            caps = Caps.fromString("video/x-raw,format=BGRA$capSize")
+            set("emit-signals", true)
+            set("max-buffers", 1)
+            set("drop", true)
+            set("wait-on-eos", false)
+        }
+        bin.addMany(ingress, depay, tee, rawQueue, rawParser, rawFormat, decode, convert, pictureSink)
+        check(Element.linkMany(ingress, depay, tee))
+        check(Element.linkMany(tee, rawQueue, rawParser, rawFormat, decode, convert, pictureSink))
+        check(bin.addPad(GhostPad("sink", ingress.getStaticPad("sink"))))
+        val encodedSink = if (useReplay || !tiled) {
+            val queue = ElementFactory.make("queue", "encoded-queue")
+            val parser = ElementFactory.make("${media}parse", "encoded-parser")
+            AppSink("encoded").apply {
+                caps = Caps.fromString("video/x-$media,stream-format=$format,alignment=au")
+                set("emit-signals", true)
+                set("sync", false)
+                set("wait-on-eos", false)
+                bin.addMany(queue, parser, this)
+                check(Element.linkMany(tee, queue, parser, this))
+            }
+        } else null
         pictureSink.connect(AppSink.NEW_SAMPLE { sink ->
             sink.consume { sample ->
                 val shape = sample.caps.getStructure(0)
@@ -322,12 +357,12 @@ internal class RtspSession(
                 if (width > 0 && height > 0 && data.size / height >= width * 4) {
                     picture.value = VideoFrame(width, height, data.size / height, data)
                     lastVideo.set(System.nanoTime())
-                    if (info.value == null) info.value = StreamDetails(codec, decoder, transport)
+                    info.value = StreamDetails(codec, decoder, transport, width, height)
                 }
             } ?: failed.complete(Failure.Decoder)
             FlowReturn.OK
         })
-        (bin.getElementByName("encoded") as? AppSink)?.connect(AppSink.NEW_SAMPLE { sink ->
+        encodedSink?.connect(AppSink.NEW_SAMPLE { sink ->
             sink.consume { sample ->
                 val recording = sampleSinks.value
                 if (!useReplay && recording == null) return@consume
@@ -340,7 +375,7 @@ internal class RtspSession(
                 if (recording != null && !recording.trySend(encoded).isSuccess) {
                     recording.close(IllegalStateException("Recording storage could not keep up"))
                 }
-            }
+            } ?: failed.complete(Failure.Decoder)
             FlowReturn.OK
         })
         return bin
@@ -412,7 +447,11 @@ private suspend fun writeClip(
             write(muxer)
             muxer.finish()
         }
-        Files.move(pending, output, StandardCopyOption.ATOMIC_MOVE)
+        try {
+            Files.move(pending, output, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            Files.move(pending, output)
+        }
         Clip(output, name, start)
     } finally {
         Files.deleteIfExists(pending)
@@ -421,17 +460,23 @@ private suspend fun writeClip(
 
 private class Mp4Muxer(path: Path, first: EncodedVideo) : Closeable {
     private val codec = if (first.caps.startsWith("video/x-h265")) "h265" else "h264"
-    private val pipeline = Gst.parseLaunch(
-        "appsrc name=input format=time block=true ! ${codec}parse ! ${codec}timestamper ! mp4mux faststart=true ! filesink name=output",
-    ) as Pipeline
-    private val input = pipeline.getElementByName("input") as AppSrc
+    private val pipeline = Pipeline()
+    private val input = AppSrc("input")
     private val terminal = CompletableDeferred<Unit>()
     private val origin = minOf(first.pts, first.dts.takeIf { it >= 0 } ?: first.pts)
 
     init {
         try {
             input.caps = Caps.fromString(first.caps)
-            pipeline.getElementByName("output").set("location", path.toString())
+            input.set("format", 3) // GST_FORMAT_TIME
+            input.set("block", true)
+            val parser = ElementFactory.make("${codec}parse", "parser")
+            val timestamps = ElementFactory.make("${codec}timestamper", "timestamps")
+            val mux = ElementFactory.make("mp4mux", "mux")
+            val output = ElementFactory.make("filesink", "output")
+            output.set("location", path.toString())
+            pipeline.addMany(input, parser, timestamps, mux, output)
+            check(Element.linkMany(input, parser, timestamps, mux, output))
             pipeline.bus.connect(Bus.ERROR { _, _, _ ->
                 terminal.completeExceptionally(IllegalStateException("The video could not be saved as MP4"))
             })

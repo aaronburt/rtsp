@@ -4,6 +4,7 @@ import java.nio.file.Files
 import java.util.UUID
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -91,6 +92,32 @@ class DesktopTest {
                         ClipPlayer(clip.path).use { player ->
                             val frame = withTimeout(15_000) { player.frame.first { it != null } }
                             assertEquals(640, frame?.width)
+                        }
+                    }
+                }
+            } finally {
+                folder.toFile().deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun startAndStopRecordingProducesAPlayableFile() {
+        runBlocking {
+            val folder = Files.createTempDirectory("rtsp-recording")
+            try {
+                session(fixture("RTSP_FIXTURE_URL"), replay = false).use { item ->
+                    withTimeout(20_000) { item.frames.first { it != null } }
+                    val samples = checkNotNull(item.beginRecording())
+                    val saving = async { saveRecording(folder, "Fixture", samples) }
+                    delay(2_000)
+                    item.endRecording()
+                    val clip = checkNotNull(withTimeout(20_000) { saving.await() })
+                    Library(folder).use { library ->
+                        library.addClip(clip)
+                        assertEquals(clip.path, library.clips.value.single().path)
+                        ClipPlayer(clip.path).use { player ->
+                            assertNotNull(withTimeout(15_000) { player.frame.first { it != null } })
                         }
                     }
                 }

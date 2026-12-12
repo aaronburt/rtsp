@@ -35,6 +35,10 @@ import javax.imageio.ImageIO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.ColorAlphaType
@@ -66,7 +70,7 @@ fun main(args: Array<String>) {
         Files.createDirectories(root)
         Library(root)
     }
-    application {
+    application(exitProcessOnExit = false) {
         val windowState = rememberWindowState(width = 1180.dp, height = 760.dp)
         Window(onCloseRequest = ::exitApplication, title = "RTSP", state = windowState) {
             val library = opened.getOrNull()
@@ -84,7 +88,11 @@ fun main(args: Array<String>) {
             }
         }
     }
+    runBlocking {
+        withTimeoutOrNull(20_000) { MediaRuntime.saveScope.coroutineContext.job.children.toList().joinAll() }
+    }
     opened.getOrNull()?.close()
+    kotlin.system.exitProcess(0)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -446,14 +454,26 @@ private fun ColumnScope.LiveScreen(
                 }) { Text("Save last 30 seconds") }
             }
         }
-        details?.let { Text("${it.codec} · ${it.transport} · ${it.decoder}", style = MaterialTheme.typography.bodySmall) }
+        details?.let {
+            Text("${it.width}×${it.height} · ${it.codec} · ${it.transport} · ${it.decoder}",
+                style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
 private fun launchSave(
     screen: kotlinx.coroutines.CoroutineScope, library: Library, notice: (String) -> Unit, save: suspend () -> Clip?,
-): Job = MediaRuntime.scope.launch {
-    val result = runCatching { save()?.also(library::addClip) }
+): Job = MediaRuntime.saveScope.launch {
+    val result = runCatching {
+        save()?.also { clip ->
+            try {
+                library.addClip(clip)
+            } catch (failure: Exception) {
+                runCatching { Files.deleteIfExists(clip.path) }
+                throw failure
+            }
+        }
+    }
     screen.launch {
         notice(if (result.isFailure) "Could not save video." else if (result.getOrNull() == null) "No video to save." else "Video saved to Recordings.")
     }
