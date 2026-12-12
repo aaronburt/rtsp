@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "rtsp"
-include(":app")
+include(":app", ":core", ":desktop")
