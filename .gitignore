@@ -13,3 +13,4 @@ build/
 *.keystore
 keystore.properties
 __pycache__/
+/windows/target/

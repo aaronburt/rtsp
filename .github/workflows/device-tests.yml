@@ -9,10 +9,10 @@ on:
   push:
     branches:
       - main
-    paths-ignore: [ "**.md", "docs/**", "LICENSE" ]
+    paths-ignore: [ "**.md", "docs/**", "LICENSE", "windows/**", ".github/workflows/windows.yml" ]
   # Docs-only changes skip the emulator; every other change runs it.
   pull_request:
-    paths-ignore: [ "**.md", "docs/**", "LICENSE" ]
+    paths-ignore: [ "**.md", "docs/**", "LICENSE", "windows/**", ".github/workflows/windows.yml" ]
 
 permissions:
   contents: read
