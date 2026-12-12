@@ -23,6 +23,8 @@
 ## Features
 
 - Add any `rtsp://` endpoint with optional sub stream URL, username and password
+- Enter an optional VPN stream address on a camera and choose Home or Remote in its live view. Switching keeps the same camera, favourites and shortcuts.
+- With recording enabled in Settings, tap **Save last 30 seconds** while watching a camera to save recent video to Recordings. Clips contain up to 30 seconds of video, starting at a keyframe, and may be shorter just after opening or switching streams.
 - Find cameras on your Wi-Fi from Add camera: ONVIF discovery reads their main and sub stream URLs with your username and password, and a scan for RTSP ports finds cameras without ONVIF. Scans only run when you tap Scan
 - Pan, tilt and zoom for ONVIF PTZ cameras: a joystick, hold-to-zoom buttons and the camera's presets appear on the live view when the camera supports them
 - Passwords are encrypted on the device with the Android Keystore

@@ -139,6 +139,25 @@ fun CameraFormScreen(
                 mono = true,
             )
             FormField(
+                value = state.remoteUrl,
+                onValueChange = viewModel::setRemoteUrl,
+                label = stringResource(R.string.field_remote_url),
+                supporting = stringResource(R.string.field_remote_url_hint),
+                error = if (state.errors.remoteUrlInvalid) stringResource(R.string.error_url) else null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                mono = true,
+            )
+            if (state.remoteUrl.isNotBlank() || state.remoteSubUrl.isNotBlank()) {
+                FormField(
+                    value = state.remoteSubUrl,
+                    onValueChange = viewModel::setRemoteSubUrl,
+                    label = stringResource(R.string.field_remote_sub_url),
+                    error = if (state.errors.remoteSubUrlInvalid) stringResource(R.string.error_url) else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                    mono = true,
+                )
+            }
+            FormField(
                 value = state.username,
                 onValueChange = viewModel::setUsername,
                 label = stringResource(R.string.field_username),
@@ -157,10 +176,19 @@ fun CameraFormScreen(
                 enabled = !state.testing,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                if (state.testing) {
+                if (state.testing && !state.testRemote) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp).padding(end = 4.dp), strokeWidth = 2.dp)
                 }
-                Text(stringResource(if (state.testing) R.string.connection_testing else R.string.test_connection))
+                Text(stringResource(if (state.testing && !state.testRemote) R.string.connection_testing else R.string.test_connection))
+            }
+            if (state.remoteUrl.isNotBlank()) {
+                OutlinedButton(
+                    onClick = viewModel::testRemoteConnection,
+                    enabled = !state.testing,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(if (state.testing && state.testRemote) R.string.connection_testing else R.string.test_remote_connection))
+                }
             }
             state.connectionResult?.let { result ->
                 Text(

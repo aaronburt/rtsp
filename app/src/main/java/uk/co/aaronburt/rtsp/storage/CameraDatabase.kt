@@ -5,7 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [CameraEntity::class], version = 4, exportSchema = true)
+@Database(entities = [CameraEntity::class], version = 5, exportSchema = true)
 abstract class CameraDatabase : RoomDatabase() {
     abstract fun cameraDao(): CameraDao
 
@@ -18,7 +18,7 @@ abstract class CameraDatabase : RoomDatabase() {
             cipher: CredentialCipher = KeystoreKey.cipher(),
         ): CameraDatabase =
             Room.databaseBuilder(context.applicationContext, CameraDatabase::class.java, name)
-                .addMigrations(EncryptUrlsMigration(cipher), AddRecorderSettingsMigration, AddSortOrderMigration)
+                .addMigrations(EncryptUrlsMigration(cipher), AddRecorderSettingsMigration, AddSortOrderMigration, AddRemoteStreamsMigration)
                 .build()
     }
 }

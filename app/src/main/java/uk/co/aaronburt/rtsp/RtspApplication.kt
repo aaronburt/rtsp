@@ -115,6 +115,7 @@ class RtspApplication : Application() {
             deleteScope = scope,
             zoomPresets = SharedZoomPresetStore.create(this),
             recordingStore = recordingStore,
+            replayStore = savingStore,
             recordingController = BackgroundRecordingController(streamRecorder) { RecordingService.start(this, it) },
             recordingFolders = recordingStore,
             connectionTester = connectionTester,

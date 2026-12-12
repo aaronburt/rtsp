@@ -37,8 +37,11 @@ data class FormErrors(
     val subUrlInvalid: Boolean = false,
     val recorderChannelInvalid: Boolean = false,
     val recorderPortInvalid: Boolean = false,
+    val remoteUrlInvalid: Boolean = false,
+    val remoteSubUrlInvalid: Boolean = false,
 ) {
-    val any: Boolean get() = nameMissing || urlInvalid || subUrlInvalid || recorderChannelInvalid || recorderPortInvalid
+    val any: Boolean get() = nameMissing || urlInvalid || subUrlInvalid ||
+        recorderChannelInvalid || recorderPortInvalid || remoteUrlInvalid || remoteSubUrlInvalid
 }
 
 private fun isValidRtsp(url: String): Boolean {
@@ -52,15 +55,19 @@ fun validateForm(
     subUrl: String = "",
     recorderChannel: String = "",
     recorderPort: String = "",
+    remoteUrl: String = "",
+    remoteSubUrl: String = "",
 ): FormErrors = FormErrors(
     nameMissing = name.isBlank(),
     urlInvalid = !isValidRtsp(url),
     subUrlInvalid = subUrl.isNotBlank() && !isValidRtsp(subUrl),
+    remoteUrlInvalid = (remoteUrl.isNotBlank() || remoteSubUrl.isNotBlank()) && !isValidRtsp(remoteUrl),
+    remoteSubUrlInvalid = remoteSubUrl.isNotBlank() && !isValidRtsp(remoteSubUrl),
     recorderChannelInvalid = recorderChannel.isNotBlank() && recorderChannel.trim().toIntOrNull() !in 1..256,
     recorderPortInvalid = recorderPort.isNotBlank() && recorderPort.trim().toIntOrNull() !in 1..65_535,
 )
 
-private fun FormState.validate() = validateForm(name, url, subUrl, recorderChannel, recorderPort)
+private fun FormState.validate() = validateForm(name, url, subUrl, recorderChannel, recorderPort, remoteUrl, remoteSubUrl)
 
 data class DiscoveryState(
     val scanning: Boolean = false,
@@ -93,6 +100,9 @@ data class FormState(
     val testing: Boolean = false,
     val connectionResult: ConnectionResult? = null,
     val discovery: DiscoveryState = DiscoveryState(),
+    val remoteUrl: String = "",
+    val remoteSubUrl: String = "",
+    val testRemote: Boolean = false,
 ) {
     val isEdit: Boolean get() = editingId != null
 }
@@ -115,6 +125,8 @@ class CameraFormViewModel(
                 name = it.name,
                 url = it.url,
                 subUrl = it.subUrl.orEmpty(),
+                remoteUrl = it.remoteUrl.orEmpty(),
+                remoteSubUrl = it.remoteSubUrl.orEmpty(),
                 username = it.username,
                 password = it.password,
                 transport = it.transport,
@@ -135,6 +147,14 @@ class CameraFormViewModel(
     fun setUrl(value: String) = change { it.copy(url = value) }
 
     fun setSubUrl(value: String) = change { it.copy(subUrl = value) }
+
+    fun setRemoteUrl(value: String) = change { it.copy(remoteUrl = value) }
+
+    fun setRemoteSubUrl(value: String) = change { it.copy(remoteSubUrl = value) }
+
+    fun testRemoteConnection() = testConnection(remote = true)
+
+    fun testConnection() = testConnection(remote = false)
 
     fun setUsername(value: String) = change { it.copy(username = value) }
 
@@ -160,17 +180,21 @@ class CameraFormViewModel(
         if (current != normalised) change { normalised }
     }
 
-    fun testConnection() {
+    private fun testConnection(remote: Boolean) {
         testJob?.cancel()
         val current = applyCredentials(mutableState.value)
-        if (!isValidRtsp(current.url)) {
-            mutableState.value = current.copy(errors = current.errors.copy(urlInvalid = true), showErrors = true)
+        val target = if (remote) current.remoteUrl else current.url
+        if (!isValidRtsp(target)) {
+            val errors = if (remote) current.errors.copy(remoteUrlInvalid = true) else current.errors.copy(urlInvalid = true)
+            mutableState.value = current.copy(errors = errors, showErrors = true)
             return
         }
-        mutableState.value = current.copy(testing = true, connectionResult = null)
+        mutableState.value = current.copy(testing = true, connectionResult = null, testRemote = remote)
         val camera = Camera(
             id = editingId.orEmpty(), name = current.name, url = current.url,
             username = current.username, password = current.password,
+            remoteUrl = current.remoteUrl.trim().takeIf { it.isNotEmpty() },
+            useRemote = remote,
             transport = current.transport, latencyMs = current.latencyMs,
         )
         testJob = viewModelScope.launch {
@@ -260,6 +284,9 @@ class CameraFormViewModel(
                 name = current.name.trim(),
                 url = current.url,
                 subUrl = splitCredentials(current.subUrl).url.takeIf { it.isNotBlank() },
+                remoteUrl = current.remoteUrl.trim().takeIf { it.isNotEmpty() },
+                remoteSubUrl = current.remoteSubUrl.trim().takeIf { it.isNotEmpty() },
+                useRemote = base.useRemote && current.remoteUrl.isNotBlank(),
                 username = current.username.trim(),
                 password = current.password,
                 transport = current.transport,

@@ -71,6 +71,7 @@ class AppContainer(
     deleteScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
     /** Saved zoom positions for each camera. */
     val zoomPresets: ZoomPresetStore = InMemoryZoomPresetStore(),
+    val replayStore: RecordingStore = NoRecordingStore,
 ) {
     /** Deletes wait a few seconds for an undo before they reach storage and the snapshot store. */
     val undoableDeletes = UndoableDeleteRepository(SnapshotPruningRepository(repository, snapshotStore), deleteScope)

@@ -87,14 +87,14 @@ class PlaybackBackends(
     private val transport: DvripTransport = SocketTransport,
 ) : PlaybackBackendProvider {
     override suspend fun forCamera(camera: Camera): PlaybackBackend {
-        val address = RecorderAddress.parse(camera.url)
+        val address = RecorderAddress.parse(camera.activeUrl)
             ?: throw PlaybackException("The camera's address could not be read", PlaybackException.Kind.Unsupported)
         val username = camera.username.ifEmpty { address.username.orEmpty() }
         val password = camera.password.ifEmpty { address.password.orEmpty() }
         val channel = (camera.recorderChannel ?: address.channel ?: 1).coerceAtLeast(1)
         val type = when (camera.recorderType) {
             RecorderType.Off -> throw PlaybackException("Playback is turned off for this camera", PlaybackException.Kind.Unsupported)
-            RecorderType.Auto -> detectRecorderType(camera.url)
+            RecorderType.Auto -> detectRecorderType(camera.activeUrl)
                 ?: RecorderType.Xmeye.takeIf { portOpen(address.host, camera.recorderPort ?: Dvrip.DEFAULT_PORT) }
                 ?: throw PlaybackException(
                     "The app could not tell which recorder this camera uses. Choose the recorder type in the camera's settings.",

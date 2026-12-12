@@ -272,6 +272,7 @@ fun RtspApp(
                     onPlayback = { navController.navigate(Routes.playback(it)) },
                     showClock = showClock,
                     allowRecording = allowRecording,
+                    replayStore = container.replayStore,
                     pinchToZoom = pinchToZoom,
                     stampSnapshots = stampSnapshots,
                     onSwitchCamera = { id ->

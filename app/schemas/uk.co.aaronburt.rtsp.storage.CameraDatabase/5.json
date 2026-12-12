@@ -1,0 +1,136 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 5,
+    "identityHash": "2d65d3d5e5c70e58983597502087208b",
+    "entities": [
+      {
+        "tableName": "cameras",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `mainUrl` TEXT NOT NULL, `subUrl` TEXT, `username` TEXT NOT NULL, `passwordCipher` TEXT, `transport` TEXT NOT NULL, `latencyMs` INTEGER NOT NULL, `autoReconnect` INTEGER NOT NULL, `startMuted` INTEGER NOT NULL, `favourite` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `recorderType` TEXT NOT NULL DEFAULT 'Auto', `recorderChannel` INTEGER, `recorderPort` INTEGER, `sortOrder` INTEGER NOT NULL DEFAULT 0, `remoteUrl` TEXT, `remoteSubUrl` TEXT, `useRemote` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mainUrlCipher",
+            "columnName": "mainUrl",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "subUrlCipher",
+            "columnName": "subUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "username",
+            "columnName": "username",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "passwordCipher",
+            "columnName": "passwordCipher",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "transport",
+            "columnName": "transport",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latencyMs",
+            "columnName": "latencyMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "autoReconnect",
+            "columnName": "autoReconnect",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startMuted",
+            "columnName": "startMuted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "favourite",
+            "columnName": "favourite",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recorderType",
+            "columnName": "recorderType",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'Auto'"
+          },
+          {
+            "fieldPath": "recorderChannel",
+            "columnName": "recorderChannel",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "recorderPort",
+            "columnName": "recorderPort",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sortOrder",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "remoteUrlCipher",
+            "columnName": "remoteUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "remoteSubUrlCipher",
+            "columnName": "remoteSubUrl",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "useRemote",
+            "columnName": "useRemote",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2d65d3d5e5c70e58983597502087208b')"
+    ]
+  }
+}

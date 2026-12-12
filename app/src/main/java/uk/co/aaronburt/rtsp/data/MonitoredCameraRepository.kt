@@ -170,6 +170,7 @@ class MonitoredCameraRepository(
     )
 
     private fun sameEndpoint(first: Camera?, second: Camera): Boolean = first != null &&
-        first.url == second.url && first.username == second.username && first.password == second.password &&
-        first.transport == second.transport && first.latencyMs == second.latencyMs
+        first.activeUrl == second.activeUrl && first.activeSubUrl == second.activeSubUrl &&
+            first.isRemote == second.isRemote && first.username == second.username && first.password == second.password &&
+            first.transport == second.transport && first.latencyMs == second.latencyMs
 }

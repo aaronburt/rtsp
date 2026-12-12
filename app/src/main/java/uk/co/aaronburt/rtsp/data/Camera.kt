@@ -28,4 +28,11 @@ data class Camera(
     val recorderChannel: Int? = null,
     /** The recorder's playback port when it is not the brand's default. */
     val recorderPort: Int? = null,
-)
+    val remoteUrl: String? = null,
+    val remoteSubUrl: String? = null,
+    val useRemote: Boolean = false,
+) {
+    val isRemote: Boolean get() = useRemote && !remoteUrl.isNullOrBlank()
+    val activeUrl: String get() = if (isRemote) remoteUrl ?: url else url
+    val activeSubUrl: String? get() = if (isRemote) remoteSubUrl else subUrl
+}

@@ -60,6 +60,22 @@ class CameraFormViewModelTest {
     }
 
     @Test
+    fun addingRemoteStreamsKeepsTheExistingCamera() {
+        val repository = FakeCameraRepository(sampleCameras())
+        val original = checkNotNull(repository.get("front-door"))
+        val form = CameraFormViewModel(original.id, repository)
+        form.setRemoteSubUrl("rtsp://vpn.example/sub")
+        assertFalse(form.save())
+        assertTrue(form.state.value.errors.remoteUrlInvalid)
+        form.setRemoteUrl("rtsp://vpn.example/main")
+        assertTrue(form.save())
+        assertEquals(
+            original.copy(remoteUrl = "rtsp://vpn.example/main", remoteSubUrl = "rtsp://vpn.example/sub"),
+            repository.get(original.id),
+        )
+    }
+
+    @Test
     fun deleteRemovesEditedCamera() {
         val repository = FakeCameraRepository(sampleCameras())
         CameraFormViewModel("garden", repository).delete()
