@@ -98,7 +98,7 @@ fun CameraBackupSection(repository: CameraRepository) {
         error = null
         scope.launch {
             try {
-                withContext(Dispatchers.IO) { AndroidCameraBackupFile.write(context, uri, pages) }
+                withContext(Dispatchers.IO) { CameraBackupFile.write(context, uri, pages) }
                 AppLog.i(TAG, "Saved encrypted camera backup to a file (${pages.size} part(s))")
                 backupPages = emptyList()
                 savePages = emptyList()
@@ -117,7 +117,7 @@ fun CameraBackupSection(repository: CameraRepository) {
         error = null
         scope.launch {
             try {
-                selectedPages = withContext(Dispatchers.IO) { AndroidCameraBackupFile.read(context, uri) }
+                selectedPages = withContext(Dispatchers.IO) { CameraBackupFile.read(context, uri) }
                 restoringFile = true
                 restorePassword = ""
                 showRestorePassword = true

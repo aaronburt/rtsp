@@ -13,6 +13,3 @@ build/
 *.keystore
 keystore.properties
 __pycache__/
-.kotlin/
-/desktop/package-resources/
-/desktop/installer/output/

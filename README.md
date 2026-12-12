@@ -52,10 +52,6 @@
 - Choose Viewfinder, Tally lens, Stream lens or Quad view under Settings → App icon, with themed icons on Android 13+
 - No accounts and no cloud service
 
-## Windows preview
-
-See [RTSP for Windows](docs/WINDOWS.md) for the Windows 11 x64 test installer, supported workflows, and development instructions.
-
 ## Install
 
 Download the latest APK from [GitHub Releases](https://github.com/aaronburt/rtsp/releases/latest) and install it. Requires Android 8.0 or newer. The app checks GitHub Releases for new versions and can download and install updates itself.
