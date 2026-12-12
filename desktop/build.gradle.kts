@@ -19,6 +19,7 @@ dependencies {
 }
 
 tasks.test {
+    testLogging { events("passed", "failed", "skipped") }
     environment("RTSP_FIXTURE_URL", System.getenv("RTSP_FIXTURE_URL").orEmpty())
     environment("RTSP_HEVC_FIXTURE_URL", System.getenv("RTSP_HEVC_FIXTURE_URL").orEmpty())
 }

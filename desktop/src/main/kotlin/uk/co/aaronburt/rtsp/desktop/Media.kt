@@ -419,7 +419,7 @@ private fun Sample.copyBytes(): ByteArray {
 internal suspend fun saveReplay(folder: Path, name: String, samples: List<EncodedVideo>): Clip? {
     if (samples.isEmpty()) return null
     val start = Instant.now().minusNanos((samples.maxOf { it.pts } - samples.first().pts).coerceAtLeast(0))
-    return writeClip(folder, name, start, samples.first()) { muxer -> samples.forEach(muxer::write) }
+    return writeClip(folder, name, start, samples.first()) { muxer -> samples.forEach { muxer.write(it) } }
 }
 
 internal suspend fun saveRecording(folder: Path, name: String, samples: Channel<EncodedVideo>): Clip? {
@@ -469,7 +469,7 @@ private class Mp4Muxer(path: Path, first: EncodedVideo) : Closeable {
         try {
             input.caps = Caps.fromString(first.caps)
             input.set("format", 3) // GST_FORMAT_TIME
-            input.set("block", true)
+            input.set("max-bytes", 2_097_152L)
             val parser = ElementFactory.make("${codec}parse", "parser")
             val timestamps = ElementFactory.make("${codec}timestamper", "timestamps")
             val mux = ElementFactory.make("mp4mux", "mux")
@@ -488,7 +488,14 @@ private class Mp4Muxer(path: Path, first: EncodedVideo) : Closeable {
         }
     }
 
-    fun write(sample: EncodedVideo) {
+    suspend fun write(sample: EncodedVideo) {
+        // Keep the writer bounded without blocking a JVM thread inside gst_app_src_push_buffer.
+        withTimeout(5_000) {
+            while ((input.get("current-level-bytes") as Number).toLong() >= 2_097_152L) {
+                if (terminal.isCompleted) terminal.await()
+                delay(10)
+            }
+        }
         val buffer = Buffer(sample.bytes.size)
         val target = checkNotNull(buffer.map(true))
         target.put(sample.bytes)

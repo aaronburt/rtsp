@@ -61,6 +61,7 @@ jobs:
           Expand-Archive "$download\$archive" -DestinationPath $download
           $download >> $env:GITHUB_PATH
       - name: Test with authenticated RTSP fixtures
+        timeout-minutes: 9
         shell: pwsh
         run: |
           $server = Start-Process mediamtx.exe -ArgumentList 'tools\rtsp-fixtures\desktop.yml' -PassThru
@@ -80,12 +81,19 @@ jobs:
               }
               if (!$ready) { throw 'The RTSP fixture did not publish a stream' }
             }
-            .\gradlew.bat :desktop:test :desktop:createDistributable --no-daemon
-            if ($LASTEXITCODE -ne 0) { throw 'Windows build or tests failed' }
+            .\gradlew.bat :desktop:test --no-daemon
+            if ($LASTEXITCODE -ne 0) { throw 'Windows fixture tests failed' }
           } finally {
             $publishers + $server | Stop-Process -ErrorAction SilentlyContinue
           }
+      - name: Package the Windows application
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          .\gradlew.bat :desktop:createDistributable --no-daemon
+          if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
       - name: Build and smoke-test the test installer
+        timeout-minutes: 8
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" desktop\installer\RTSP.iss
