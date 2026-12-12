@@ -42,6 +42,7 @@
 - Cast a live camera to a TV on your Wi-Fi: Chromecast and Google TV, plus LG webOS and other DLNA TVs. The phone repackages the camera's video without re-encoding and serves it to the TV, with no Google Play services needed
 - Default transport, latency buffer and muted state for newly added cameras
 - Multiview grids of 1, 2x2 or 2x3 using sub streams to save bandwidth
+- Choose **Wall display** in Multiview to keep the current camera grid on screen with the display awake and layout controls hidden. Use the exit icon or Android Back to return to the controls.
 - Favourites, search and last-seen snapshots
 - Search saved recordings by camera name and filter them to today, the last 7 or 30 days, or a day you pick
 - Encrypted camera backup as QR images or a single `.rtspbackup` file, protected with a PIN or password
