@@ -11,12 +11,16 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 import uk.co.aaronburt.rtsp.data.Camera
 import uk.co.aaronburt.rtsp.data.Transport
 import uk.co.aaronburt.rtsp.player.StreamQuality
 
 class DesktopTest {
+    @get:Rule val deadline: Timeout = Timeout.seconds(75)
+
     @Test
     fun portableBackupPreservesHomeAndRemoteAndFavourites() {
         val folder = Files.createTempDirectory("rtsp-backup")

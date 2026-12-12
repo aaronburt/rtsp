@@ -60,6 +60,30 @@ jobs:
           }
           Expand-Archive "$download\$archive" -DestinationPath $download
           $download >> $env:GITHUB_PATH
+      - name: Package the Windows application
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          .\gradlew.bat :desktop:createDistributable --no-daemon
+          if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
+      - name: Build and smoke-test the test installer
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" desktop\installer\RTSP.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
+          Remove-Item Env:RTSP_GSTREAMER_ROOT
+          $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -notmatch 'package-resources.*gstreamer' }) -join ';'
+          $testInstall = Join-Path $env:RUNNER_TEMP 'RTSP-installed'
+          $installer = Start-Process desktop\installer\output\RTSP-Windows-x64-Preview.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$testInstall`"" -Wait -PassThru
+          if ($installer.ExitCode -ne 0) { throw 'Preview install failed' }
+          $app = Start-Process "$testInstall\RTSP.exe" -ArgumentList '--check-install' -Wait -PassThru
+          if ($app.ExitCode -ne 0) { throw 'Installed app could not load its media runtime' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RTSP-Windows-x64-Preview
+          path: desktop/installer/output/RTSP-Windows-x64-Preview.exe
+          if-no-files-found: error
       - name: Test with authenticated RTSP fixtures
         timeout-minutes: 9
         shell: pwsh
@@ -86,30 +110,6 @@ jobs:
           } finally {
             $publishers + $server | Stop-Process -ErrorAction SilentlyContinue
           }
-      - name: Package the Windows application
-        timeout-minutes: 8
-        shell: pwsh
-        run: |
-          .\gradlew.bat :desktop:createDistributable --no-daemon
-          if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
-      - name: Build and smoke-test the test installer
-        timeout-minutes: 8
-        shell: pwsh
-        run: |
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" desktop\installer\RTSP.iss
-          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
-          Remove-Item Env:RTSP_GSTREAMER_ROOT
-          $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -notmatch 'package-resources.*gstreamer' }) -join ';'
-          $testInstall = Join-Path $env:RUNNER_TEMP 'RTSP-installed'
-          $installer = Start-Process desktop\installer\output\RTSP-Windows-x64-Preview.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$testInstall`"" -Wait -PassThru
-          if ($installer.ExitCode -ne 0) { throw 'Preview install failed' }
-          $app = Start-Process "$testInstall\RTSP.exe" -ArgumentList '--check-install' -Wait -PassThru
-          if ($app.ExitCode -ne 0) { throw 'Installed app could not load its media runtime' }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: RTSP-Windows-x64-Preview
-          path: desktop/installer/output/RTSP-Windows-x64-Preview.exe
-          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
