@@ -1,17 +1,22 @@
 package uk.co.aaronburt.rtsp.ui.multiview
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -65,6 +70,7 @@ import uk.co.aaronburt.rtsp.player.StreamQuality
 import uk.co.aaronburt.rtsp.player.StreamStatus
 import uk.co.aaronburt.rtsp.ui.cameras.CamerasViewModel
 import uk.co.aaronburt.rtsp.ui.components.ImmersiveEffect
+import uk.co.aaronburt.rtsp.ui.components.KeepScreenOnEffect
 import uk.co.aaronburt.rtsp.ui.components.LandscapeLockEffect
 import uk.co.aaronburt.rtsp.ui.components.SnapshotImage
 import uk.co.aaronburt.rtsp.ui.components.StatusDot
@@ -110,6 +116,7 @@ fun MultiviewScreen(
     var layoutIndex by rememberSaveable { mutableIntStateOf(GridLayout.Quad.ordinal) }
     val layout = GridLayout.entries[layoutIndex]
     var page by rememberSaveable { mutableIntStateOf(0) }
+    var wallDisplay by rememberSaveable { mutableStateOf(false) }
     val shown = multiviewCameras(state.all, chosenCameraIds)
     val pages = pageCount(shown.size, layout)
     val currentPage = page.coerceIn(0, pages - 1)
@@ -135,6 +142,10 @@ fun MultiviewScreen(
 
     val castState by casting.state.collectAsStateWithLifecycle()
     val castingGrid = (castState as? CastState.Active)?.takeIf { it.cameraId == MULTIVIEW_CAST_ID }
+    val showingWallDisplay = wallDisplay && castingGrid == null
+    val exitWallDisplay = { wallDisplay = false }
+    BackHandler(enabled = showingWallDisplay, onBack = exitWallDisplay)
+
     val gridTitle = stringResource(R.string.multiview_cast_title)
     val gridFor = { forLayout: GridLayout ->
         val firstOnPage = shown.indexOfFirst { it.id == onPage.firstOrNull()?.id }.coerceAtLeast(0)
@@ -173,86 +184,126 @@ fun MultiviewScreen(
         )
     }
 
-    Row(modifier = modifier.fillMaxSize().background(Color.Black)) {
-        if (castingGrid != null) {
-            MultiviewCastingPanel(
-                deviceName = castingGrid.device.name,
-                connected = castingGrid.connected,
-                cameras = onPage.size,
-                onStop = casting::stop,
+    Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (castingGrid != null) {
+                MultiviewCastingPanel(
+                    deviceName = castingGrid.device.name,
+                    connected = castingGrid.connected,
+                    cameras = onPage.size,
+                    onStop = casting::stop,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+            } else Column(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-        } else Column(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            if (castState is CastState.Failed) {
-                Box(modifier = Modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp)) {
-                    CastStatusCard(
-                        state = castState,
-                        cameraId = MULTIVIEW_CAST_ID,
-                        onStop = casting::stop,
-                        onDismissError = casting::dismissError,
-                    )
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (castState is CastState.Failed && !showingWallDisplay) {
+                    Box(modifier = Modifier.background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp)) {
+                        CastStatusCard(
+                            state = castState,
+                            cameraId = MULTIVIEW_CAST_ID,
+                            onStop = casting::stop,
+                            onDismissError = casting::dismissError,
+                        )
+                    }
                 }
-            }
-            repeat(layout.rows) { row ->
-                Row(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    repeat(layout.columns) { column ->
-                        val camera = onPage.getOrNull(row * layout.columns + column)
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            if (camera != null) {
-                                key(camera.id) {
-                                    MultiviewTile(
-                                        camera = camera,
-                                        quality = quality,
-                                        playerSlot = playerSlot,
-                                        onOpen = { onOpenCamera(camera.id) },
-                                        onRetry = { viewModel.retry(camera.id) },
-                                        onStatus = { viewModel.reportConnection(camera.id, it) },
-                                    )
+                repeat(layout.rows) { row ->
+                    Row(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        repeat(layout.columns) { column ->
+                            val camera = onPage.getOrNull(row * layout.columns + column)
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                if (camera != null) {
+                                    key(camera.id) {
+                                        MultiviewTile(
+                                            camera = camera,
+                                            quality = quality,
+                                            playerSlot = playerSlot,
+                                            openOnTap = !showingWallDisplay,
+                                            onOpen = { onOpenCamera(camera.id) },
+                                            onRetry = { viewModel.retry(camera.id) },
+                                            onStatus = { viewModel.reportConnection(camera.id, it) },
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+            if (!showingWallDisplay) {
+                ControlRail(
+                    clock = clock,
+                    showClock = showClock,
+                    layout = layout,
+                    onLayout = { picked ->
+                        page = pageAfterLayoutChange(currentPage, layout, picked)
+                        layoutIndex = picked.ordinal
+                        // Recast the new grid to the same TV. A single tile keeps the grid already on the TV.
+                        if (castingGrid != null && picked != GridLayout.Single) {
+                            casting.startGrid(gridFor(picked), gridTitle, qualityFor(picked), castingGrid.device)
+                        }
+                    },
+                    onExit = onExit,
+                    onEnterWallDisplay = { wallDisplay = true }.takeIf { castingGrid == null && onPage.isNotEmpty() },
+                    page = currentPage,
+                    pages = pages,
+                    onNextPage = {
+                        page = (currentPage + 1) % pages
+                        // A grid on the TV follows the page shown here.
+                        if (castingGrid != null && layout != GridLayout.Single) {
+                            val next = camerasOnPage(shown, layout, page)
+                            casting.startGrid(CastGrid(next.map { it.id }, layout.columns, layout.rows), gridTitle, quality, castingGrid.device)
+                        }
+                    },
+                    onChooseCameras = { choosing = true },
+                    castingGrid = castingGrid != null,
+                    onCast = {
+                        when {
+                            castingGrid != null -> casting.stop()
+                            layout == GridLayout.Single -> castPicker = true
+                            else -> castWarning = true
+                        }
+                    },
+                )
+            }
         }
-        ControlRail(
-            clock = clock,
-            showClock = showClock,
-            layout = layout,
-            onLayout = { picked ->
-                page = pageAfterLayoutChange(currentPage, layout, picked)
-                layoutIndex = picked.ordinal
-                // Recast the new grid to the same TV. A single tile keeps the grid already on the TV.
-                if (castingGrid != null && picked != GridLayout.Single) {
-                    casting.startGrid(gridFor(picked), gridTitle, qualityFor(picked), castingGrid.device)
-                }
-            },
-            onExit = onExit,
-            page = currentPage,
-            pages = pages,
-            onNextPage = {
-                page = (currentPage + 1) % pages
-                // A grid on the TV follows the page shown here.
-                if (castingGrid != null && layout != GridLayout.Single) {
-                    val next = camerasOnPage(shown, layout, page)
-                    casting.startGrid(CastGrid(next.map { it.id }, layout.columns, layout.rows), gridTitle, quality, castingGrid.device)
-                }
-            },
-            onChooseCameras = { choosing = true },
-            castingGrid = castingGrid != null,
-            onCast = {
-                when {
-                    castingGrid != null -> casting.stop()
-                    layout == GridLayout.Single -> castPicker = true
-                    else -> castWarning = true
-                }
-            },
+        if (showingWallDisplay) {
+            WallDisplayControls(clock = clock, showClock = showClock, onExit = exitWallDisplay)
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.WallDisplayControls(clock: State<String>, showClock: Boolean, onExit: () -> Unit) {
+    KeepScreenOnEffect()
+    if (showClock) {
+        Text(
+            text = clock.value,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .background(Scrim, RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            style = MonoTiny,
+            color = Color.White,
+        )
+    }
+    IconButton(
+        onClick = onExit,
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(8.dp)
+            .size(48.dp)
+            .background(Scrim, RoundedCornerShape(12.dp)),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_fullscreen_exit),
+            contentDescription = stringResource(R.string.multiview_exit_wall_display),
+            tint = Color.White,
         )
     }
 }
@@ -262,6 +313,7 @@ private fun MultiviewTile(
     camera: Camera,
     quality: StreamQuality,
     playerSlot: PlayerSlot,
+    openOnTap: Boolean,
     onOpen: () -> Unit,
     onRetry: () -> Unit,
     onStatus: (StreamStatus) -> Unit,
@@ -274,7 +326,7 @@ private fun MultiviewTile(
         modifier = Modifier
             .fillMaxSize()
             .then(
-                if (camera.online) {
+                if (camera.online && openOnTap) {
                     Modifier.clickable(onClickLabel = openLabel, onClick = onOpen)
                 } else {
                     Modifier
@@ -366,6 +418,7 @@ private fun ControlRail(
     layout: GridLayout,
     onLayout: (GridLayout) -> Unit,
     onExit: () -> Unit,
+    onEnterWallDisplay: (() -> Unit)?,
     page: Int,
     pages: Int,
     onNextPage: () -> Unit,
@@ -373,76 +426,93 @@ private fun ControlRail(
     castingGrid: Boolean,
     onCast: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .width(76.dp)
-            .fillMaxHeight()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
+    BoxWithConstraints(
+        modifier = Modifier.width(76.dp).fillMaxHeight().background(MaterialTheme.colorScheme.background),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            IconButton(onClick = onExit, modifier = Modifier.size(44.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_arrow_back),
-                    contentDescription = stringResource(R.string.multiview_exit),
-                )
-            }
-            if (showClock) {
-                Text(text = clock.value, style = MonoTiny.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+                .padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(
-                modifier = Modifier.padding(4.dp).selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                GridLayout.entries.forEach { option ->
-                    val selected = option == layout
-                    Box(
-                        modifier = Modifier
-                            .size(width = 52.dp, height = 36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                            .selectable(selected = selected, role = Role.RadioButton, onClick = { onLayout(option) }),
-                        contentAlignment = Alignment.Center,
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                IconButton(onClick = onExit, modifier = Modifier.size(44.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_back),
+                        contentDescription = stringResource(R.string.multiview_exit),
+                    )
+                }
+                if (onEnterWallDisplay != null) {
+                    TextButton(
+                        onClick = onEnterWallDisplay,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = option.label,
-                            style = MonoTiny.copy(fontSize = 13.sp),
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            text = stringResource(R.string.multiview_wall_display),
+                            style = MaterialTheme.typography.labelMedium,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
-            }
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (pages > 1) {
-                val pageLabel = stringResource(R.string.multiview_next_page, page + 1, pages)
-                TextButton(
-                    onClick = onNextPage,
-                    modifier = Modifier.height(36.dp).semantics { contentDescription = pageLabel },
-                ) {
-                    Text(text = "${page + 1}/$pages", style = MonoTiny.copy(fontSize = 13.sp))
+                if (showClock) {
+                    Text(text = clock.value, style = MonoTiny.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            IconButton(onClick = onChooseCameras, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_edit),
-                    contentDescription = stringResource(R.string.multiview_choose_cameras),
-                )
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Column(
+                    modifier = Modifier.padding(4.dp).selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    GridLayout.entries.forEach { option ->
+                        val selected = option == layout
+                        Box(
+                            modifier = Modifier
+                                .size(width = 52.dp, height = 36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                .selectable(selected = selected, role = Role.RadioButton, onClick = { onLayout(option) }),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = option.label,
+                                style = MonoTiny.copy(fontSize = 13.sp),
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
+                }
             }
-            CastHeaderButton(castingHere = castingGrid, onClick = onCast)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (pages > 1) {
+                    val pageLabel = stringResource(R.string.multiview_next_page, page + 1, pages)
+                    TextButton(
+                        onClick = onNextPage,
+                        modifier = Modifier.height(36.dp).semantics { contentDescription = pageLabel },
+                    ) {
+                        Text(text = "${page + 1}/$pages", style = MonoTiny.copy(fontSize = 13.sp))
+                    }
+                }
+                IconButton(onClick = onChooseCameras, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_edit),
+                        contentDescription = stringResource(R.string.multiview_choose_cameras),
+                    )
+                }
+                CastHeaderButton(castingHere = castingGrid, onClick = onCast)
+            }
         }
     }
 }

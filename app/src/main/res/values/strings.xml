@@ -222,6 +222,8 @@
 
     <string name="multiview_open">Open %1$s</string>
     <string name="multiview_exit">Exit multiview</string>
+    <string name="multiview_wall_display">Wall display</string>
+    <string name="multiview_exit_wall_display">Exit wall display</string>
     <string name="multiview_next_page">Page %1$d of %2$d. Show the next page.</string>
     <string name="multiview_choose_cameras">Choose cameras</string>
     <string name="multiview_choose_done">Done</string>

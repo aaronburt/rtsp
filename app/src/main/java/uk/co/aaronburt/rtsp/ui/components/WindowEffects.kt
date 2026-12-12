@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
@@ -16,6 +17,17 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+@Composable
+fun KeepScreenOnEffect() {
+    val window = LocalContext.current.findActivity()?.window
+    DisposableEffect(window) {
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        val added = window != null && (window.attributes.flags and flag) == 0
+        if (added) window.addFlags(flag)
+        onDispose { if (added) window.clearFlags(flag) }
+    }
 }
 
 @Composable
