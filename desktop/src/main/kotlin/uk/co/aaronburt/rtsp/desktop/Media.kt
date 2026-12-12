@@ -20,7 +20,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,9 +55,11 @@ import uk.co.aaronburt.rtsp.player.toStreamConfig
 internal object MediaRuntime {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var initialised = false
 
     @Synchronized
     fun initialise() {
+        if (initialised) return
         if (Platform.isWindows()) {
             val root = System.getenv("RTSP_GSTREAMER_ROOT")?.let(Path::of)
                 ?: System.getProperty("compose.application.resources.dir")?.let(Path::of)?.resolve("gstreamer")
@@ -73,6 +78,23 @@ internal object MediaRuntime {
             }
         }
         Gst.init(org.freedesktop.gstreamer.Version.of(1, 24))
+        initialised = true
+    }
+
+    suspend fun shutdown() {
+        withTimeout(20_000) {
+            saveScope.coroutineContext.job.children.toList().joinAll()
+            scope.coroutineContext.job.cancelAndJoin()
+        }
+        deinitialise()
+    }
+
+    @Synchronized
+    private fun deinitialise() {
+        if (initialised) {
+            Gst.deinit()
+            initialised = false
+        }
     }
 }
 

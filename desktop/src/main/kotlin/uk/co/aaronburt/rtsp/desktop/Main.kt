@@ -35,10 +35,7 @@ import javax.imageio.ImageIO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.joinAll
-import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.ColorAlphaType
@@ -88,9 +85,7 @@ fun main(args: Array<String>) {
             }
         }
     }
-    runBlocking {
-        withTimeoutOrNull(20_000) { MediaRuntime.saveScope.coroutineContext.job.children.toList().joinAll() }
-    }
+    runBlocking { runCatching { MediaRuntime.shutdown() } }
     opened.getOrNull()?.close()
     kotlin.system.exitProcess(0)
 }

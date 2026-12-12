@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.AfterClass
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -20,6 +21,12 @@ import uk.co.aaronburt.rtsp.player.StreamQuality
 
 class DesktopTest {
     @get:Rule val deadline: Timeout = Timeout.seconds(75)
+
+    companion object {
+        @AfterClass
+        @JvmStatic
+        fun stopNativeRuntime() = runBlocking { MediaRuntime.shutdown() }
+    }
 
     @Test
     fun portableBackupPreservesHomeAndRemoteAndFavourites() {
