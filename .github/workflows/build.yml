@@ -4,10 +4,10 @@ on:
   push:
     branches:
       - main
-    paths-ignore: [ "**.md", "docs/**", "LICENSE" ]
-  # Docs-only changes skip the checks; nothing they touch is built.
+    paths-ignore: [ "**.md", "docs/**", "LICENSE", "windows/**", ".github/workflows/windows.yml" ]
+  # Docs-only and Windows-only changes skip the checks; nothing they touch is built here.
   pull_request:
-    paths-ignore: [ "**.md", "docs/**", "LICENSE" ]
+    paths-ignore: [ "**.md", "docs/**", "LICENSE", "windows/**", ".github/workflows/windows.yml" ]
 
 permissions:
   contents: read
